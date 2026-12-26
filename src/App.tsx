@@ -1,28 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  CheckSquare,
-  ChevronRight,
-  Download,
-  Gamepad2,
-  GitBranch,
-  Hammer,
-  Keyboard,
-  Layers,
-  Package,
-  Pause,
-  Play,
-  RotateCcw,
-  Sliders,
-  Smartphone,
-  Volume2,
-  VolumeX,
-  X,
-} from 'lucide-react';
 import { AnimatorView } from './components/AnimatorView';
 import { CatalogView } from './components/CatalogView';
 import { PackageView } from './components/PackageView';
 import { ChecklistView } from './components/ChecklistView';
 import { SettingsView } from './components/SettingsView';
+import { SegmentedBar } from './components/SegmentedBar';
 import { SandboxViewport } from './scene/SandboxViewport';
 import { proceduralAudio } from './scene/audio';
 import {
@@ -120,15 +102,39 @@ function formatTime(sec: number): string {
 const MENU_DRAWER_TABS: Array<{
   id: Exclude<StudioDrawer, 'none'>;
   label: string;
+  dosName: string;
+  tag: string;
   keyHint: string;
-  icon: typeof Layers;
 }> = [
-  { id: 'settings', label: 'Nastavení', keyHint: '1', icon: Sliders },
-  { id: 'animator', label: 'Animator', keyHint: '2', icon: GitBranch },
-  { id: 'catalog', label: 'Animace', keyHint: '3', icon: Layers },
-  { id: 'package', label: 'Balíček', keyHint: '4', icon: Package },
-  { id: 'checklist', label: 'Checklist', keyHint: '5', icon: CheckSquare },
+  { id: 'settings', label: 'Nastavení', dosName: 'nastavení.cfg', tag: '--VĚC->', keyHint: '1' },
+  { id: 'animator', label: 'Animator', dosName: 'animator.sys', tag: '--VĚC->', keyHint: '2' },
+  { id: 'catalog', label: 'Animace', dosName: 'animace.lib', tag: '>ADRESÁŘ<', keyHint: '3' },
+  { id: 'package', label: 'Balíček', dosName: 'balíček.zip', tag: '--VĚC->', keyHint: '4' },
+  { id: 'checklist', label: 'Checklist', dosName: 'checklist.txt', tag: '--VĚC->', keyHint: '5' },
 ];
+
+const CZ_DAYS = ['Ne', 'Po', 'Út', 'St', 'Čt', 'Pá', 'So'];
+
+function useLiveClock(): { time: string; date: string } {
+  const format = () => {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const yyyy = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return {
+      time: `${hh}:${mm}`,
+      date: `${CZ_DAYS[now.getDay()]} ${yyyy}.${mo}.${dd}`,
+    };
+  };
+  const [clock, setClock] = useState(format);
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(format()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+  return clock;
+}
 
 export default function App() {
   const [gameMode, setGameMode] = useState<GameMode>(getInitialGameMode);
@@ -590,17 +596,57 @@ export default function App() {
   const checklistDone = Object.values(checklist).filter(Boolean).length;
   const activeDrawer = gameMode === 'title' ? menuDrawer : 'none';
   const glyphs = getInputGlyphs(inputDevice, gamepadProfile);
-  const DeviceIcon = inputDevice === 'gamepad' ? Gamepad2 : inputDevice === 'touch' ? Smartphone : Keyboard;
+  const shortDeviceTag = inputDevice === 'gamepad' ? 'PAD' : inputDevice === 'touch' ? 'TCH' : 'KBM';
+  const liveClock = useLiveClock();
+  const dosPath = hud.isIndoor ? 'C:\\RIG\\FPW_INTERIER' : 'C:\\RIG\\ISO_STUDIO';
+
+  const menuEntries: Array<{
+    idx: number;
+    label: string;
+    tag: string;
+    dataAttr?: Record<string, string>;
+    onClick: () => void;
+    disabled?: boolean;
+  }> = [
+    {
+      idx: 0,
+      label: 'hrát.exe',
+      tag: '--START->',
+      dataAttr: { 'data-start': 'true' },
+      onClick: () => handleStartMode('game'),
+    },
+    {
+      idx: 1,
+      label: 'stavba.exe',
+      tag: '--BUILD->',
+      dataAttr: { 'data-start-build': 'true' },
+      onClick: () => handleStartMode('build'),
+    },
+    ...MENU_DRAWER_TABS.map((tab, i) => ({
+      idx: i + 2,
+      label: tab.dosName,
+      tag: tab.tag,
+      dataAttr: { 'data-menu-tab': tab.id },
+      onClick: () => handleOpenMenuDrawer(tab.id),
+    })),
+    {
+      idx: 7,
+      label: downloading ? 'balím.zip' : 'export.bat',
+      tag: '--ZIP-->',
+      onClick: () => void handleDownloadZip(),
+      disabled: downloading,
+    },
+  ];
 
   return (
     <div
-      className="relative h-screen w-screen overflow-hidden bg-[#141b24] text-white"
+      className="relative h-screen w-screen overflow-hidden bg-black text-[#f2f2ef] font-mono"
       data-game-mode={gameMode}
       data-play-mode={playMode}
       data-active-drawer={activeDrawer}
       data-input-device={inputDevice}
     >
-      {/* Always-live full-bleed 3D gameplay canvas & read-only HUD */}
+      {/* Always-live full-bleed 3D gameplay canvas */}
       <SandboxViewport
         simRef={simRef}
         configRef={configRef}
@@ -623,242 +669,183 @@ export default function App() {
         resetToken={resetToken}
       />
 
-      {/* SATISFACTORY-STYLE MAIN MENU OVERLAY (left command rail leaving the live 3D arena open on the right) */}
+      {/* Very light scanlines (pointer-events-none) */}
+      <div aria-hidden="true" className="crt-scanlines pointer-events-none fixed inset-0 z-15 opacity-10" />
+
+      {/* MAIN MENU — Czech DOS / Norton Commander dual-column wireframe panel + keycap utility buttons */}
       {gameMode === 'title' && (
         <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
-          {/* Measured directional scrims for crisp legibility over live 3D scene */}
           {menuDrawer === 'none' && (
-            <>
-              <div aria-hidden="true" className="sat-scrim pointer-events-none absolute inset-y-0 left-0 w-[min(680px,78vw)]" />
-              <div aria-hidden="true" className="sat-scrim-bottom pointer-events-none absolute inset-x-0 bottom-0 h-28" />
-            </>
+            <div aria-hidden="true" className="crt-scrim pointer-events-none absolute inset-y-0 left-0 w-[min(560px,78vw)]" />
           )}
 
-          {/* Top utility row */}
-          <div className="relative z-10 flex items-center justify-end gap-2 px-6 pt-5 sm:px-10 sm:pt-7">
+          {/* Top Utility Keycaps */}
+          <div className="relative z-10 flex items-center justify-end gap-2 px-5 pt-4 sm:px-7 sm:pt-5">
             <div
-              className="hud-surface sat-chamfer-sm pointer-events-auto inline-flex h-10 items-center gap-2 px-3 text-[11px] font-medium text-white/90"
+              className="keycap pointer-events-auto inline-flex h-9 items-center px-3 text-[11px] tracking-wider tabular-nums"
               title="Aktivní vstupní zařízení (přepíná se automaticky)"
               aria-label={`Aktivní zařízení: ${glyphs.deviceLabel}`}
             >
-              <DeviceIcon className="h-3.5 w-3.5 text-[#f59e0b]" />
-              <span className="font-mono text-[11px] font-medium">{glyphs.deviceLabel}</span>
+              {shortDeviceTag} · {glyphs.deviceLabel.toUpperCase()}
             </div>
             <button
               type="button"
               onClick={handleToggleMute}
               aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}
-              className="hud-surface sat-chamfer-sm pointer-events-auto inline-flex h-10 w-10 items-center justify-center text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-[#f59e0b]"
+              className={`pointer-events-auto inline-flex h-9 items-center px-3 text-[11px] tracking-wider focus-visible:outline-2 focus-visible:outline-[#f59e0b] ${
+                muted ? 'keycap-red' : 'keycap'
+              }`}
             >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              {muted ? 'SFX OFF' : 'SFX ON'}
             </button>
           </div>
 
           {menuDrawer === 'none' && (
-            <div className="relative z-10 flex flex-1 flex-col justify-between px-6 pb-6 sm:px-12 sm:pb-8">
-              {/* Left-anchored Satisfactory command rail */}
-              <div className="pointer-events-auto my-auto flex w-full max-w-[360px] flex-col gap-7">
-                {/* Brand Lockup */}
-                <div className="flex flex-col gap-3">
-                  <div className="flex items-center gap-3">
-                    <svg viewBox="0 0 40 40" className="h-10 w-10 shrink-0" aria-hidden="true">
-                      <polygon
-                        points="6,2 34,2 38,6 38,34 34,38 6,38 2,34 2,6"
-                        fill="#141b24"
-                        stroke="#f59e0b"
-                        strokeWidth="2"
-                      />
-                      <path
-                        d="M20 29 L30 23.5 L20 18 L10 23.5 Z"
-                        fill="rgba(245,158,11,0.18)"
-                        stroke="#f59e0b"
-                        strokeWidth="1.4"
-                        strokeLinejoin="round"
-                      />
-                      <circle cx="20" cy="9.5" r="2.6" fill="#f8fafc" />
-                      <path
-                        d="M15 16.5 L20 13.5 L25 16.5 M20 13.5 L18.5 21.5 L15 25.5 M18.5 21.5 L23.5 22.8 L25.5 26"
-                        stroke="#f8fafc"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        fill="none"
-                      />
-                    </svg>
-                    <div className="text-xs font-medium tracking-wide text-white/75">
-                      <span>Unity Humanoid Locomotion</span>
-                      <span aria-hidden="true" className="mx-1.5 text-white/35">·</span>
-                      <span className="font-mono tabular-nums text-white/65">8 stanovišť</span>
+            <div className="relative z-10 flex flex-1 flex-col justify-between px-5 pb-4 sm:px-7 sm:pb-5">
+              {/* Left-anchored DOS / Norton Commander Wireframe Window */}
+              <div className="pointer-events-auto relative my-auto w-full max-w-[390px] bg-black/94 text-[#f2f2ef] shadow-2xl">
+                {/* Outer border with inline top-right clock & bottom-center date */}
+                <div className="relative border border-[#f2f2ef]">
+                  {/* Top inline clock cutout */}
+                  <span className="absolute -top-[10px] right-3 bg-black px-1.5 text-[13px] font-bold tracking-wider text-white tabular-nums">
+                    {liveClock.time}
+                  </span>
+
+                  {/* Two-column DOS directory list */}
+                  <nav
+                    className="grid grid-cols-[1.45fr_0.95fr] border-b border-[#f2f2ef] pt-2"
+                    aria-label="Hlavní menu"
+                  >
+                    <div className="flex flex-col border-r border-[#f2f2ef] px-2 pb-3 pt-1">
+                      {menuEntries.map((item) => {
+                        const active = menuIndex === item.idx;
+                        return (
+                          <button
+                            key={item.idx}
+                            type="button"
+                            disabled={item.disabled}
+                            onMouseEnter={() => setMenuIndex(item.idx)}
+                            onClick={item.onClick}
+                            {...(item.dataAttr ?? {})}
+                            className={`flex h-[28px] w-full items-center px-1.5 text-left text-[13px] whitespace-nowrap focus-visible:outline-1 focus-visible:outline-[#f59e0b] disabled:opacity-50 ${
+                              active ? 'nc-selected' : 'text-[#f2f2ef] hover:bg-[#f59e0b]/25'
+                            }`}
+                          >
+                            {active ? `[${item.label}]` : ` ${item.label}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-col px-2 pb-3 pt-1 text-[13px]">
+                      {menuEntries.map((item) => {
+                        const active = menuIndex === item.idx;
+                        return (
+                          <button
+                            key={`tag_${item.idx}`}
+                            type="button"
+                            tabIndex={-1}
+                            disabled={item.disabled}
+                            onMouseEnter={() => setMenuIndex(item.idx)}
+                            onClick={item.onClick}
+                            className={`flex h-[28px] w-full items-center justify-center whitespace-nowrap font-medium ${
+                              active ? 'text-[#f59e0b] font-bold' : 'text-[#f2f2ef]'
+                            }`}
+                          >
+                            {item.tag}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </nav>
+
+                  {/* Middle status telemetry with amber & white segmented block bars */}
+                  <div className="space-y-1.5 border-b border-[#f2f2ef] px-3 py-3 text-[13px] leading-snug">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#9a9a94]">Systém:</span>
+                      <span className="font-bold text-white">MOVEMENT-RIG v2</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 tabular-nums">
+                      <span className="text-[#9a9a94]">Uptime:</span>
+                      <span>{formatTime(hud.courseTimer)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      <span className="text-[#f2f2ef]">Úkoly:</span>
+                      <SegmentedBar value={hud.completedCount} max={hud.totalStations} segments={14} tone="amber" />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#f2f2ef]">Seznam:</span>
+                      <SegmentedBar value={checklistDone} max={9} segments={14} tone="white" />
+                    </div>
+                    <div className="mt-2 border-t border-dashed border-[#5c5c57] pt-2 space-y-0.5 text-[12px]">
+                      <div>
+                        <span className="text-[#9a9a94]">Vstup: </span>
+                        <span className="text-white">{glyphs.deviceLabel}</span>
+                      </div>
+                      <div>
+                        <span className="text-[#9a9a94]">Režim: </span>
+                        <span className="text-white">
+                          {hud.isIndoor ? 'FPW Interiér' : 'ISO 3D + Stavba'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#9a9a94]">Zvuk:  </span>
+                        <span className={muted ? 'text-[#e24a38]' : 'text-[#7ee787]'}>
+                          {muted ? 'Ztlumený' : 'Maká'}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <h1 className="font-display text-4xl font-bold leading-[0.98] tracking-tight text-white sm:text-5xl">
-                    Movement
-                    <br />
-                    <span className="text-[#f59e0b]">Animset</span>
-                  </h1>
+                  {/* Bottom DOS path + inline date cutout */}
+                  <div className="px-3 pb-4 pt-2.5 text-[12px] text-white tabular-nums">
+                    <span>{dosPath}</span>
+                    <span className="crt-cursor ml-1" aria-hidden="true" />
+                  </div>
 
-                  <p className="max-w-[330px] text-[13px] leading-relaxed text-white/75">
-                    Izometrická 3D testovací aréna s root-motion lokomocí, stavbou gridu a exportem Unity balíčku.
-                  </p>
+                  <span className="absolute -bottom-[10px] left-1/2 -translate-x-1/2 bg-black px-2 text-[12px] font-bold whitespace-nowrap text-[#f2f2ef] tabular-nums">
+                    {liveClock.date}
+                  </span>
                 </div>
-
-                {/* Vertical Satisfactory Menu List */}
-                <nav className="flex flex-col gap-1.5" aria-label="Hlavní menu">
-                  {/* Primary Play Button (Index 0) */}
-                  <button
-                    type="button"
-                    data-start="true"
-                    onMouseEnter={() => setMenuIndex(0)}
-                    onClick={() => handleStartMode('game')}
-                    className={`sat-chamfer group flex min-h-[48px] w-full items-center justify-between px-5 py-3 text-left font-display text-base font-bold tracking-wide transition-all duration-150 focus-visible:outline-2 focus-visible:outline-white ${
-                      menuIndex === 0
-                        ? 'translate-x-1 bg-[#f59e0b] text-[#0b0f14] shadow-lg'
-                        : 'bg-[#f59e0b]/88 text-[#0b0f14] hover:bg-[#fbbf24]'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-3 whitespace-nowrap">
-                      <Play className="h-4 w-4 fill-current" />
-                      <span>Hrát</span>
-                    </span>
-                    <ChevronRight
-                      className={`h-4 w-4 transition-transform duration-150 ${
-                        menuIndex === 0 ? 'translate-x-0.5' : 'opacity-65'
-                      }`}
-                    />
-                  </button>
-
-                  {/* Build Mode (Index 1) */}
-                  <button
-                    type="button"
-                    data-start-build="true"
-                    onMouseEnter={() => setMenuIndex(1)}
-                    onClick={() => handleStartMode('build')}
-                    className={`sat-chamfer-sm group flex min-h-[44px] w-full items-center justify-between px-5 py-2.5 text-left text-sm font-semibold transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#f59e0b] ${
-                      menuIndex === 1
-                        ? 'translate-x-1 bg-[#f59e0b] text-[#0b0f14]'
-                        : 'bg-[#101721]/82 text-white hover:bg-white/12'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-3 whitespace-nowrap">
-                      <Hammer className={`h-4 w-4 ${menuIndex === 1 ? 'text-[#0b0f14]' : 'text-[#f59e0b]'}`} />
-                      <span>Stavba gridu</span>
-                    </span>
-                    <ChevronRight
-                      className={`h-4 w-4 transition-opacity ${
-                        menuIndex === 1 ? 'opacity-100' : 'opacity-0 group-hover:opacity-60'
-                      }`}
-                    />
-                  </button>
-
-                  <div className="my-2 h-px w-full bg-white/12" />
-
-                  {/* Studio Tools & Configuration (Indices 2–6) */}
-                  {MENU_DRAWER_TABS.map((tab, i) => {
-                    const idx = i + 2;
-                    const active = menuIndex === idx;
-                    const Icon = tab.icon;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        data-menu-tab={tab.id}
-                        onMouseEnter={() => setMenuIndex(idx)}
-                        onClick={() => handleOpenMenuDrawer(tab.id)}
-                        className={`sat-chamfer-sm group flex min-h-[40px] w-full items-center justify-between px-5 py-2 text-left text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#f59e0b] ${
-                          active
-                            ? 'translate-x-1 bg-white text-[#0b0f14] font-semibold'
-                            : 'bg-[#101721]/68 text-white/88 hover:bg-white/12 hover:text-white'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-3 whitespace-nowrap">
-                          <Icon className={`h-4 w-4 ${active ? 'text-[#d97706]' : 'text-white/55 group-hover:text-[#f59e0b]'}`} />
-                          <span>{tab.label}</span>
-                        </span>
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            active ? 'text-[#0b0f14]/65' : 'text-white/35'
-                          }`}
-                        >
-                          {tab.keyHint}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  <div className="my-2 h-px w-full bg-white/12" />
-
-                  {/* Package Export (Index 7) */}
-                  <button
-                    type="button"
-                    onMouseEnter={() => setMenuIndex(7)}
-                    onClick={handleDownloadZip}
-                    disabled={downloading}
-                    className={`sat-chamfer-sm group flex min-h-[40px] w-full items-center justify-between px-5 py-2 text-left text-sm font-medium transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#f59e0b] disabled:opacity-60 ${
-                      menuIndex === 7
-                        ? 'translate-x-1 bg-white text-[#0b0f14] font-semibold'
-                        : 'bg-[#101721]/68 text-white/80 hover:bg-white/12 hover:text-white'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-3 whitespace-nowrap">
-                      <Download className={`h-4 w-4 ${menuIndex === 7 ? 'text-[#d97706]' : 'text-white/55'}`} />
-                      <span>{downloading ? 'Balím balíček...' : 'Stáhnout .zip'}</span>
-                    </span>
-                    <ChevronRight
-                      className={`h-4 w-4 transition-opacity ${
-                        menuIndex === 7 ? 'opacity-100' : 'opacity-0 group-hover:opacity-60'
-                      }`}
-                    />
-                  </button>
-                </nav>
               </div>
 
-              {/* Clean bottom hint bar */}
-              <div className="flex items-center justify-between gap-4 text-xs text-white/75">
-                <span className="font-medium">{glyphs.hintMenu}</span>
-                <span className="hidden font-mono text-[11px] text-white/55 tabular-nums sm:inline">
-                  Checklist {checklistDone}/9
-                </span>
+              {/* Compact Keycap Hint Strip */}
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                <span className="nc-panel px-2.5 py-1 text-[#f2f2ef]">{glyphs.hintMenu}</span>
+                <span className="keycap-red px-2.5 py-1 text-[10px] tracking-wider">ENTER</span>
               </div>
             </div>
           )}
         </div>
       )}
 
-      {/* SATISFACTORY-STYLE INDUSTRIAL MODAL DRAWER (Settings, Animator, Catalog, Package, Checklist) */}
+      {/* DOS WIREFRAME DRAWER MODAL (Settings, Animator, Catalog, Package, Checklist) */}
       {gameMode === 'title' && menuDrawer !== 'none' && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 sm:p-6"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label="Nastavení a nástroje hlavního menu"
         >
-          <div className="sat-panel sat-chamfer flex max-h-[calc(100vh-48px)] w-[min(1220px,95vw)] flex-col overflow-hidden shadow-2xl">
-            <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/12 bg-black/35 px-4 sm:px-6">
-              <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="relative flex max-h-[calc(100vh-36px)] w-[min(1200px,96vw)] flex-col border border-[#f2f2ef] bg-black/96">
+            <span className="absolute -top-[10px] right-4 bg-black px-2 text-[12px] font-bold text-[#f2f2ef] tabular-nums">
+              {liveClock.time}
+            </span>
+
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#f2f2ef] bg-black px-2 sm:px-3 pt-1">
+              <div className="flex items-center gap-0.5 overflow-x-auto pb-1">
                 {MENU_DRAWER_TABS.map((tab) => {
                   const active = menuDrawer === tab.id;
-                  const Icon = tab.icon;
                   return (
                     <button
                       key={tab.id}
                       type="button"
                       onClick={() => setMenuDrawer(tab.id)}
-                      className={`relative inline-flex items-center gap-2 px-3.5 py-3.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-[#f59e0b] ${
-                        active
-                          ? 'text-[#f59e0b]'
-                          : 'text-white/70 hover:text-white'
+                      className={`px-3 py-2 text-xs font-bold whitespace-nowrap shrink-0 focus-visible:outline-1 focus-visible:outline-[#f59e0b] ${
+                        active ? 'nc-selected' : 'text-[#f2f2ef] hover:bg-[#f59e0b]/25'
                       }`}
                     >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{tab.label}</span>
-                      <span className="font-mono text-[10px] opacity-55 tabular-nums">{tab.keyHint}</span>
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute right-0 bottom-0 left-0 h-0.5 bg-[#f59e0b]"
-                        />
-                      )}
+                      {active ? `[${tab.keyHint} ${tab.dosName}]` : `${tab.keyHint} ${tab.label}`}
                     </button>
                   );
                 })}
@@ -868,14 +855,13 @@ export default function App() {
                 type="button"
                 onClick={() => setMenuDrawer('none')}
                 aria-label="Zavřít panel a vrátit se do hlavního menu"
-                className="sat-chamfer-sm my-2 inline-flex items-center gap-1.5 border border-white/20 bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-[#f59e0b] hover:text-[#0b0f14] hover:border-[#f59e0b]"
+                className="keycap-red my-1.5 px-3 py-1.5 text-[11px] tracking-wider whitespace-nowrap shrink-0"
               >
-                <X className="h-3.5 w-3.5" />
-                <span>Zpět do menu</span>
+                ESC
               </button>
             </div>
 
-            <div className="hud-scroll flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="hud-scroll flex-1 overflow-y-auto p-4 sm:p-5">
               {menuDrawer === 'settings' && (
                 <SettingsView
                   config={config}
@@ -924,205 +910,200 @@ export default function App() {
         </div>
       )}
 
-      {/* IN-GAME MINIMAL NON-EDITABLE UTILITY ICONS (Active in Playing mode only) */}
+      {/* IN-GAME RETRO BEIGE & CORAL-RED MECHANICAL KEYCAP UTILITY BUTTONS */}
       {gameMode === 'playing' && (
-        <div className="pointer-events-none fixed top-4 right-4 z-30 flex items-center gap-1.5">
+        <div className="pointer-events-none fixed top-3 right-3 z-30 flex items-center gap-1.5 text-[11px]">
           <div
-            className="hud-surface inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium text-white/90 shadow-lg"
+            className="nc-panel hidden h-9 items-center px-2.5 text-[11px] text-[#f2f2ef] sm:inline-flex"
             title={`Aktivní vstup: ${glyphs.deviceLabel} (automatické přepínání)`}
             aria-label={`Aktivní zařízení: ${glyphs.deviceLabel}`}
           >
-            <DeviceIcon className="h-3.5 w-3.5 text-[#fbbf24]" />
-            <span className="hidden font-mono text-[10px] font-semibold uppercase tracking-wider sm:inline">
-              {glyphs.deviceLabel}
-            </span>
+            {shortDeviceTag}
           </div>
-          <div className="hud-surface pointer-events-auto flex items-center gap-0.5 rounded-lg p-1 shadow-lg">
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              handleToggleMute();
+            }}
+            title={muted ? 'Zapnout zvuk (M)' : 'Vypnout zvuk (M)'}
+            aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}
+            className={`pointer-events-auto h-9 px-2.5 text-[11px] ${muted ? 'keycap-amber' : 'keycap'}`}
+          >
+            {muted ? 'MUTE' : 'SFX'}
+          </button>
+          {playMode === 'game' && (
             <button
               type="button"
               tabIndex={-1}
               onClick={(e) => {
                 e.currentTarget.blur();
-                handleToggleMute();
+                handleRestart();
               }}
-              title={muted ? 'Zapnout zvuk (M)' : 'Vypnout zvuk (M)'}
-              aria-label={muted ? 'Zapnout zvuk' : 'Vypnout zvuk'}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/15 hover:text-white"
+              title="Resetovat postavu (R)"
+              aria-label="Resetovat hru"
+              className="keycap pointer-events-auto h-9 px-2.5 text-[11px]"
             >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              RST
             </button>
-            {playMode === 'game' && (
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  handleRestart();
-                }}
-                title="Resetovat postavu (R)"
-                aria-label="Resetovat hru"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/15 hover:text-white"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              tabIndex={-1}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                handleTogglePause();
-              }}
-              title="Pauza / Hlavní menu (P / Esc)"
-              aria-label="Pauza"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/15 hover:text-white"
-            >
-              <Pause className="h-4 w-4" />
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              handleTogglePause();
+            }}
+            title="Pauza / Hlavní menu (P / Esc)"
+            aria-label="Pauza"
+            className="keycap-red pointer-events-auto h-9 px-3 text-[11px] tracking-wider"
+          >
+            ESC
+          </button>
         </div>
       )}
 
-      {/* Subtle transient toast when switching input device automatically */}
+      {/* Transient status notice when input device switches */}
       {deviceToast && (
         <div
-          className="pointer-events-none fixed top-16 left-1/2 z-50 -translate-x-1/2"
+          className="pointer-events-none fixed top-14 left-1/2 z-50 -translate-x-1/2"
           role="status"
           aria-live="polite"
         >
-          <div className="hud-surface inline-flex items-center gap-2 rounded-lg border border-[#f59e0b]/70 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xl">
-            <DeviceIcon className="h-3.5 w-3.5 text-[#fbbf24]" />
-            <span>{deviceToast}</span>
+          <div className="nc-panel px-3 py-1 text-xs font-bold text-[#f59e0b]">
+            [{deviceToast}]
           </div>
         </div>
       )}
 
-      {/* PAUSE MODAL */}
+      {/* PAUSE MODAL — DOS Wireframe Box + Beige/Red Keycaps */}
       {gameMode === 'paused' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Pauza"
         >
-          <div className="hud-surface w-full max-w-[380px] rounded-2xl border-t-2 border-t-[#f59e0b] p-6 text-center shadow-2xl">
-            <h2 className="font-display text-2xl font-bold text-white">Pauza</h2>
-            <p className="mt-1 text-xs text-white/70">
-              {playMode === 'build'
-                ? 'Režim stavby gridu je pozastaven.'
-                : 'Nastavení a nástroje najdete v hlavním menu.'}
-            </p>
+          <div className="relative w-full max-w-[360px] border border-[#f2f2ef] bg-black/95 p-4 text-left">
+            <span className="absolute -top-[10px] right-3 bg-black px-1.5 text-[12px] font-bold text-white tabular-nums">
+              {liveClock.time}
+            </span>
+            <div className="border-b border-[#f2f2ef] pb-2">
+              <h2 className="text-lg font-bold tracking-wider text-white">[PAUZA.SYS]</h2>
+              <p className="mt-0.5 text-[11px] text-[#9a9a94]">
+                {playMode === 'build'
+                  ? 'Režim stavby gridu pozastaven.'
+                  : 'Nastavení najdete v hlavním menu.'}
+              </p>
+            </div>
 
-            <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl border border-white/15 bg-black/35 p-3 font-mono tabular-nums">
-              <div>
-                <div className="text-[10px] text-white/55">Úkoly</div>
-                <div className="text-base font-bold text-[#fbbf24]">
-                  {hud.completedCount}/{hud.totalStations}
-                </div>
+            <div className="my-3.5 space-y-2 text-xs tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#9a9a94]">Úkoly:</span>
+                <SegmentedBar value={hud.completedCount} max={hud.totalStations} segments={12} tone="amber" />
               </div>
-              <div>
-                <div className="text-[10px] text-white/55">Čas</div>
-                <div className="text-base font-bold text-white">{formatTime(hud.courseTimer)}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#9a9a94]">Seznam:</span>
+                <SegmentedBar value={checklistDone} max={9} segments={12} tone="white" />
               </div>
-              <div>
-                <div className="text-[10px] text-white/55">Checklist</div>
-                <div className="text-base font-bold text-white">{checklistDone}/9</div>
+              <div className="flex justify-between pt-1">
+                <span className="text-[#9a9a94]">Čas:</span>
+                <span className="font-bold text-white">{formatTime(hud.courseTimer)}</span>
               </div>
             </div>
 
-            <div className="mt-5 flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5 border-t border-[#f2f2ef] pt-3 text-xs">
               <button
                 type="button"
                 onClick={handleTogglePause}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-sm font-bold text-black hover:bg-[#fbbf24]"
+                className="keycap-red flex w-full items-center justify-between px-3 py-2 text-left"
               >
-                <Play className="h-4 w-4 fill-current" />
-                Pokračovat
+                <span>pokračovat.exe</span>
+                <span>ENTER</span>
               </button>
               {playMode === 'game' && (
                 <button
                   type="button"
                   onClick={handleRestart}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+                  className="keycap flex w-full items-center justify-between px-3 py-2 text-left"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Restartovat trasu
+                  <span>restart.bat</span>
+                  <span>R</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={handleReturnToMenu}
-                className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-4 py-2 text-xs font-semibold text-white/90 hover:bg-white/15 hover:text-white"
+                className="crt-btn w-full px-3 py-2 text-left font-bold"
               >
-                Hlavní menu
+                [hlavní_menu.dir]
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* VICTORY MODAL (All 8/8 stations completed) */}
+      {/* VICTORY MODAL — DOS Wireframe Box + Beige/Red Keycaps */}
       {gameMode === 'victory' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Trasa dokončena"
         >
-          <div className="hud-surface w-full max-w-[420px] rounded-2xl border-t-2 border-t-[#38bdf8] p-6 text-center shadow-2xl">
-            <div className="font-mono text-xs font-semibold tracking-wider text-[#7dd3fc] uppercase">
-              8 / 8 stanovišť ověřeno
-            </div>
-            <h2 className="mt-1 font-display text-2xl font-bold text-white">
-              Demo trasa dokončena
-            </h2>
-            <p className="mt-1.5 text-xs text-white/75">
-              Všechny interakce, terénní prvky i soubojový trenažér byly úspěšně otestovány.
-            </p>
-
-            <div className="mt-5 grid grid-cols-3 gap-2 rounded-xl border border-white/15 bg-black/35 p-3 font-mono tabular-nums">
-              <div>
-                <div className="text-[10px] text-white/55">Čas</div>
-                <div className="text-base font-bold text-white">{formatTime(hud.courseTimer)}</div>
+          <div className="relative w-full max-w-[390px] border border-[#f2f2ef] bg-black/95 p-4 text-left">
+            <span className="absolute -top-[10px] right-3 bg-black px-1.5 text-[12px] font-bold text-[#7ee787] tabular-nums">
+              OK {hud.completedCount}/{hud.totalStations}
+            </span>
+            <div className="border-b border-[#f2f2ef] pb-2">
+              <h2 className="text-lg font-bold tracking-wider text-white">[TRASA_HOTOVA.EXE]</h2>
+              <div className="mt-1.5">
+                <SegmentedBar value={hud.completedCount} max={hud.totalStations} segments={18} tone="amber" />
               </div>
-              <div>
-                <div className="text-[10px] text-white/55">Stanoviště</div>
-                <div className="text-base font-bold text-emerald-300">
+            </div>
+
+            <div className="my-3.5 space-y-1.5 text-xs tabular-nums">
+              <div className="flex justify-between">
+                <span className="text-[#9a9a94]">Čas:</span>
+                <span className="font-bold text-white">{formatTime(hud.courseTimer)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#9a9a94]">Stanoviště:</span>
+                <span className="font-bold text-[#7ee787]">
                   {hud.completedCount}/{hud.totalStations}
-                </div>
+                </span>
               </div>
-              <div>
-                <div className="text-[10px] text-white/55">Údery</div>
-                <div className="text-base font-bold text-[#fbbf24]">{hud.hitCount}</div>
+              <div className="flex justify-between">
+                <span className="text-[#9a9a94]">Údery:</span>
+                <span className="font-bold text-white">{hud.hitCount}</span>
               </div>
             </div>
 
-            <div className="mt-5 flex flex-col gap-2">
+            <div className="flex flex-col gap-1.5 border-t border-[#f2f2ef] pt-3 text-xs">
               <button
                 type="button"
                 data-start="true"
                 onClick={handleRestart}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#f59e0b] px-4 py-2.5 text-sm font-bold text-black hover:bg-[#fbbf24]"
+                className="keycap-red flex w-full items-center justify-between px-3 py-2 text-left"
               >
-                <RotateCcw className="h-4 w-4" />
-                Hrát znovu
+                <span>hrát_znovu.exe</span>
+                <span>ENTER</span>
               </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGameMode('playing')}
-                  className="rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
-                >
-                  Pokračovat volně
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReturnToMenu}
-                  className="rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/20"
-                >
-                  Hlavní menu
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setGameMode('playing')}
+                className="keycap w-full px-3 py-2 text-left"
+              >
+                pokračovat_volně
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToMenu}
+                className="crt-btn w-full px-3 py-2 text-left font-bold"
+              >
+                [hlavní_menu.dir]
+              </button>
             </div>
           </div>
         </div>

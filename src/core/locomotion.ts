@@ -9,47 +9,208 @@ import type {
   MovementConfig,
 } from './types';
 
-export const WORLD_BOUND_X = 11.5;
-export const WORLD_BOUND_Z = 11.5;
+export const WORLD_BOUND_X = 23.0;
+export const WORLD_BOUND_Z = 19.0;
 
-// DemoCourse layout constants shared between pure collision/ground math and Three.js meshes
-export const COURSE = {
-  // Ramp leading up to the raised platform (west side)
-  ramp: { xMin: -5.2, xMax: -2.8, zMin: -6.0, zMax: -1.6, topY: 1.4 },
-  // Raised platform / ledge (north side)
-  platform: { xMin: -5.2, xMax: 5.2, zMin: -9.0, zMax: -6.0, topY: 1.4 },
-  // Stairs leading up to the raised platform (east side)
-  stairs: { xMin: 2.8, xMax: 5.2, zMin: -6.0, zMax: -1.6, steps: 7, topY: 1.4 },
-  // Hinged door wall frame (east-center zone — clear of stairs xMax=5.2)
-  doorWall: { x: 6.5, z: -2.2, width: 2.4, openingHalfWidth: 0.78 },
-  // Enclosed test control building (south-west zone, double sliding doors facing east toward spawn & SE camera)
-  building: {
-    xMin: -10.0,
-    xMax: -4.4,
-    zMin: 4.6,
-    zMax: 9.6,
+export type BuildingKind = 'panelak' | 'potraviny' | 'pekarna' | 'lekarna';
+
+export interface BuildingObstacle {
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+}
+
+export interface BuildingDef {
+  id: string;
+  name: string;
+  kind: BuildingKind;
+  xMin: number;
+  xMax: number;
+  zMin: number;
+  zMax: number;
+  wallThickness: number;
+  height: number; // Strictly 1-story (přízemí only)
+  enterable: boolean;
+  doorSide: 'south' | 'north';
+  doorXCenter: number;
+  doorOpeningHalfWidth: number;
+  doorHeight: number;
+  interiorObstacles: BuildingObstacle[];
+}
+
+const MAIN_BUILDINGS: BuildingDef[] = [
+  // North row: Panelák A (enterable), Potraviny (enterable), Pekárna (enterable), Panelák B (exterior)
+  {
+    id: 'panelak_a',
+    name: 'Panelák A',
+    kind: 'panelak',
+    xMin: -14.5,
+    xMax: -4.5,
+    zMin: -9.5,
+    zMax: -3.5,
     wallThickness: 0.24,
-    height: 3.4,
-    doorZCenter: 7.1,
-    doorOpeningHalfWidth: 0.95,
-    doorHeight: 2.35,
+    height: 3.5,
+    enterable: true,
+    doorSide: 'south',
+    doorXCenter: -9.5,
+    doorOpeningHalfWidth: 1.0,
+    doorHeight: 2.3,
     interiorObstacles: [
-      // Control console desk along west interior wall
-      { xMin: -9.8, xMax: -8.6, zMin: 5.5, zMax: 8.7 },
-      // Storage rack along north interior wall
-      { xMin: -8.1, xMax: -5.6, zMin: 4.82, zMax: 5.55 },
+      { xMin: -14.2, xMax: -13.4, zMin: -8.2, zMax: -5.2 },
+      { xMin: -5.8, xMax: -4.8, zMin: -8.4, zMax: -6.2 },
     ],
   },
+  {
+    id: 'shop_potraviny',
+    name: 'Potraviny',
+    kind: 'potraviny',
+    xMin: -2.5,
+    xMax: 3.5,
+    zMin: -8.5,
+    zMax: -3.5,
+    wallThickness: 0.22,
+    height: 3.3,
+    enterable: true,
+    doorSide: 'south',
+    doorXCenter: 0.5,
+    doorOpeningHalfWidth: 0.95,
+    doorHeight: 2.28,
+    interiorObstacles: [
+      // Checkout counter & shelf rack
+      { xMin: -2.2, xMax: 1.8, zMin: -8.2, zMax: -7.45 },
+      { xMin: 2.2, xMax: 3.2, zMin: -6.8, zMax: -4.9 },
+    ],
+  },
+  {
+    id: 'shop_pekarna',
+    name: 'Pekárna',
+    kind: 'pekarna',
+    xMin: 5.5,
+    xMax: 11.5,
+    zMin: -8.5,
+    zMax: -3.5,
+    wallThickness: 0.22,
+    height: 3.3,
+    enterable: true,
+    doorSide: 'south',
+    doorXCenter: 8.5,
+    doorOpeningHalfWidth: 0.95,
+    doorHeight: 2.28,
+    interiorObstacles: [
+      // Bakery pastry counter & bread shelf
+      { xMin: 5.9, xMax: 10.6, zMin: -8.1, zMax: -7.35 },
+    ],
+  },
+  {
+    id: 'panelak_b',
+    name: 'Panelák B',
+    kind: 'panelak',
+    xMin: 13.5,
+    xMax: 21.5,
+    zMin: -9.5,
+    zMax: -3.5,
+    wallThickness: 0.24,
+    height: 3.5,
+    enterable: false,
+    doorSide: 'south',
+    doorXCenter: 17.5,
+    doorOpeningHalfWidth: 1.0,
+    doorHeight: 2.3,
+    interiorObstacles: [],
+  },
+  // South row across the road: Panelák C, Lékárna (enterable), Panelák D
+  {
+    id: 'panelak_c',
+    name: 'Panelák C',
+    kind: 'panelak',
+    xMin: -17.5,
+    xMax: -7.5,
+    zMin: 10.6,
+    zMax: 16.6,
+    wallThickness: 0.24,
+    height: 3.5,
+    enterable: false,
+    doorSide: 'north',
+    doorXCenter: -12.5,
+    doorOpeningHalfWidth: 1.0,
+    doorHeight: 2.3,
+    interiorObstacles: [],
+  },
+  {
+    id: 'shop_lekarna',
+    name: 'Lékárna',
+    kind: 'lekarna',
+    xMin: -4.5,
+    xMax: 1.5,
+    zMin: 10.6,
+    zMax: 15.6,
+    wallThickness: 0.22,
+    height: 3.3,
+    enterable: true,
+    doorSide: 'north',
+    doorXCenter: -1.5,
+    doorOpeningHalfWidth: 0.95,
+    doorHeight: 2.28,
+    interiorObstacles: [
+      // Pharmacy counter along South interior wall
+      { xMin: -4.1, xMax: 1.1, zMin: 14.3, zMax: 15.2 },
+    ],
+  },
+  {
+    id: 'panelak_d',
+    name: 'Panelák D',
+    kind: 'panelak',
+    xMin: 5.5,
+    xMax: 15.5,
+    zMin: 10.6,
+    zMax: 16.6,
+    wallThickness: 0.24,
+    height: 3.5,
+    enterable: false,
+    doorSide: 'north',
+    doorXCenter: 10.5,
+    doorOpeningHalfWidth: 1.0,
+    doorHeight: 2.3,
+    interiorObstacles: [],
+  },
+];
+
+// Single-story Czech sídliště layout shared between physics collision and Three.js rendering
+export const COURSE = {
+  road: {
+    zMin: 1.6,
+    zMax: 7.2,
+    centerZ: 4.4,
+    width: 5.6,
+    crosswalkXs: [-6.0, 6.0] as const,
+    crosswalkHalfX: 1.4,
+  },
+  sidewalkNorth: { zMin: -3.5, zMax: 1.6 },
+  sidewalkSouth: { zMin: 7.2, zMax: 10.6 },
+  buildings: MAIN_BUILDINGS,
+  // Primary building alias (Panelák A) for backward compatibility
+  building: MAIN_BUILDINGS[0],
 } as const;
 
+export function findBuildingAt(x: number, z: number, margin = 0): BuildingDef | null {
+  for (let i = 0; i < COURSE.buildings.length; i++) {
+    const b = COURSE.buildings[i];
+    if (!b.enterable) continue;
+    if (
+      x >= b.xMin + margin &&
+      x <= b.xMax - margin &&
+      z >= b.zMin + margin &&
+      z <= b.zMax - margin
+    ) {
+      return b;
+    }
+  }
+  return null;
+}
+
 export function isInsideBuilding(x: number, z: number, margin = 0): boolean {
-  const b = COURSE.building;
-  return (
-    x >= b.xMin + margin &&
-    x <= b.xMax - margin &&
-    z >= b.zMin + margin &&
-    z <= b.zMax - margin
-  );
+  return findBuildingAt(x, z, margin) !== null;
 }
 
 export const ISOMETRIC_ANGLES = [
@@ -90,24 +251,24 @@ export function createInitialInteractables(): InteractableItem[] {
     {
       id: 'button_console',
       kind: 'button',
-      label: 'Ovládací tlačítko',
-      actionLabel: 'Stisknout',
-      x: -2.8,
+      label: 'Interkom Paneláku A',
+      actionLabel: 'Zazvonit',
+      x: -7.8,
       y: 0,
-      z: 2.0,
+      z: -3.1,
       anchorY: 1.48,
-      radius: 1.95,
+      radius: 2.0,
       active: false,
       clipId: 'push_button',
     },
     {
       id: 'pickup_crate',
       kind: 'pickup',
-      label: 'Testovací bedna',
+      label: 'Bedna u Potravin',
       actionLabel: 'Zvednout',
-      x: 0.0,
+      x: -1.4,
       y: 0,
-      z: -3.2,
+      z: -2.8,
       anchorY: 0.72,
       radius: 1.95,
       active: false,
@@ -116,90 +277,25 @@ export function createInitialInteractables(): InteractableItem[] {
     {
       id: 'lever_station',
       kind: 'lever',
-      label: 'Páka rampy',
-      actionLabel: 'Zatáhnout',
-      x: 2.8,
+      label: 'Zvonek v Pekárně',
+      actionLabel: 'Přepnout',
+      x: 8.5,
       y: 0,
-      z: 2.0,
-      anchorY: 1.56,
-      radius: 1.95,
+      z: -6.7,
+      anchorY: 1.45,
+      radius: 2.0,
       active: false,
       clipId: 'lever_pull',
-    },
-    {
-      id: 'demo_door',
-      kind: 'door',
-      label: 'Dveře s rámem',
-      actionLabel: 'Otevřít',
-      x: 6.5,
-      y: 0,
-      z: -1.35,
-      anchorY: 2.42,
-      radius: 2.2,
-      active: false,
-      clipId: 'open_door',
-    },
-    {
-      id: 'ledge_climb',
-      kind: 'ledge',
-      label: 'Římsa plošiny',
-      actionLabel: 'Vyšvihnout',
-      x: 0.0,
-      y: 0,
-      z: -5.65,
-      anchorY: 1.66,
-      radius: 2.1,
-      active: false,
-      clipId: 'climb_ledge',
-    },
-    {
-      id: 'slide_gate',
-      kind: 'slide',
-      label: 'Brána skluzu',
-      actionLabel: 'Sklouznout',
-      x: -5.8,
-      y: 0,
-      z: -0.7,
-      anchorY: 1.62,
-      radius: 2.15,
-      active: false,
-      clipId: 'slide',
-    },
-    {
-      id: 'combat_dummy',
-      kind: 'combat',
-      label: 'Boxovací trenažér',
-      actionLabel: 'Udeřit',
-      x: 4.9,
-      y: 0,
-      z: 0.65,
-      anchorY: 1.94,
-      radius: 2.15,
-      active: false,
-      clipId: 'punch_l',
-    },
-    {
-      id: 'impact_pad',
-      kind: 'knockdown',
-      label: 'Podložka pádu',
-      actionLabel: 'Sražení / Vstát',
-      x: -2.2,
-      y: 0,
-      z: 4.5,
-      anchorY: 0.42,
-      radius: 1.85,
-      active: false,
-      clipId: 'knockdown',
     },
   ];
 }
 
 export function createInitialState(): LocomotionState {
   return {
-    x: 0,
+    x: 0.5,
     y: 0,
-    z: 3.2,
-    yaw: 0, // facing -Z toward obstacles
+    z: 0.4,
+    yaw: 0, // facing -Z toward Potraviny & courtyard
     vx: 0,
     vy: 0,
     vz: 0,
@@ -212,7 +308,7 @@ export function createInitialState(): LocomotionState {
     isGrounded: true,
     isCrouching: false,
     groundHeight: 0,
-    surfaceName: 'Rovná plocha',
+    surfaceName: 'Chodník',
     activeState: 'Locomotion',
     previousState: 'Locomotion',
     stateTime: 0,
@@ -315,29 +411,31 @@ export function computeBlendWeights(mx: number, my: number): BlendWeights {
 
 /**
  * Evaluates terrain height & surface label simulating GroundDetector SphereCast.
+ * Single-story sídliště: all ground floors are y=0, with labeled shops, panel house, road, crosswalks, and sidewalks.
  */
-export function sampleGround(x: number, z: number): { height: number; surface: string } {
-  const { platform, ramp, stairs } = COURSE;
-
-  // Raised platform / ledge
-  if (x >= platform.xMin && x <= platform.xMax && z >= platform.zMin && z <= platform.zMax) {
-    return { height: platform.topY, surface: 'Zvednutá plošina' };
+export function sampleGround(x: number, z: number, _currentY = 0): { height: number; surface: string } {
+  const inside = findBuildingAt(x, z, 0);
+  if (inside) {
+    return { height: 0, surface: inside.name };
   }
 
-  // Ramp (south zMax -> y=0, north zMin -> y=topY)
-  if (x >= ramp.xMin && x <= ramp.xMax && z >= ramp.zMin && z <= ramp.zMax) {
-    const t = clamp((ramp.zMax - z) / (ramp.zMax - ramp.zMin), 0, 1);
-    return { height: t * ramp.topY, surface: 'Rampa' };
+  if (z >= COURSE.road.zMin && z <= COURSE.road.zMax) {
+    for (let i = 0; i < COURSE.road.crosswalkXs.length; i++) {
+      if (Math.abs(x - COURSE.road.crosswalkXs[i]) <= COURSE.road.crosswalkHalfX) {
+        return { height: 0, surface: 'Přechod' };
+      }
+    }
+    return { height: 0, surface: 'Silnice' };
   }
 
-  // Stairs (discrete steps from south zMax -> y=0 to north zMin -> y=topY)
-  if (x >= stairs.xMin && x <= stairs.xMax && z >= stairs.zMin && z <= stairs.zMax) {
-    const t = clamp((stairs.zMax - z) / (stairs.zMax - stairs.zMin), 0, 1);
-    const stepIndex = Math.min(stairs.steps, Math.max(1, Math.ceil(t * stairs.steps)));
-    return { height: (stepIndex / stairs.steps) * stairs.topY, surface: 'Schody' };
+  if (
+    (z >= COURSE.sidewalkNorth.zMin && z <= COURSE.sidewalkNorth.zMax) ||
+    (z >= COURSE.sidewalkSouth.zMin && z <= COURSE.sidewalkSouth.zMax)
+  ) {
+    return { height: 0, surface: 'Chodník' };
   }
 
-  return { height: 0, surface: 'Rovná plocha' };
+  return { height: 0, surface: 'Sídliště · zeleň' };
 }
 
 export function findNearestInteractable(
@@ -617,16 +715,26 @@ export function stepLocomotion(
   state.leverAngle = damp(state.leverAngle, lever?.active ? 1 : 0, 8.0, dt);
   state.buttonPressedAmount = damp(state.buttonPressedAmount, btn?.active ? 1 : 0, 12.0, dt);
 
-  // Automatic proximity sliding double doors on the enclosed building
-  const b = COURSE.building;
-  const distToBuildingDoor = Math.hypot(state.x - b.xMax, state.z - b.doorZCenter);
-  const doorShouldOpen = distToBuildingDoor < 3.1;
+  // Automatic proximity sliding double doors for ALL enterable single-story buildings (Panelák A + 3 shops)
+  let nearestDoorDist = Infinity;
+  let nearestDoorName = 'Dveře';
+  for (let i = 0; i < COURSE.buildings.length; i++) {
+    const b = COURSE.buildings[i];
+    if (!b.enterable) continue;
+    const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
+    const d = Math.hypot(state.x - b.doorXCenter, state.z - doorZ);
+    if (d < nearestDoorDist) {
+      nearestDoorDist = d;
+      nearestDoorName = b.name;
+    }
+  }
+  const doorShouldOpen = nearestDoorDist < 3.1;
   const prevBuildingDoor = state.buildingDoorOpenAmount;
   state.buildingDoorOpenAmount = damp(state.buildingDoorOpenAmount, doorShouldOpen ? 1 : 0, 6.2, dt);
   if (prevBuildingDoor < 0.25 && state.buildingDoorOpenAmount >= 0.25) {
-    emitEvent(state, 'DoorSwingOpen', 'Building Door');
+    emitEvent(state, 'DoorSwingOpen', nearestDoorName);
   } else if (prevBuildingDoor > 0.25 && state.buildingDoorOpenAmount <= 0.25) {
-    emitEvent(state, 'DoorSwingClose', 'Building Door');
+    emitEvent(state, 'DoorSwingClose', nearestDoorName);
   }
 
   // Spring recoil physics for combat training dummy
@@ -715,13 +823,8 @@ export function stepLocomotion(
     transitionToState(state, 'Attack', clipId, 0.08);
   }
 
-  // Smoothly interpolate character elevation upward during ClimbLedge so there is no snap teleport
+  // Smoothly complete ClimbLedge without referencing removed proving-ground platform
   if (state.activeState === 'ClimbLedge' && state.pendingClimbMount) {
-    const climbP = clamp(state.stateTime / Math.max(0.2, state.activeClipDuration), 0, 1);
-    const smooth = climbP * climbP * (3 - 2 * climbP);
-    state.y = smooth * COURSE.platform.topY;
-    state.z = damp(state.z, COURSE.platform.zMax - 0.72, 4.5, dt);
-    state.x = damp(state.x, clamp(state.x, -0.75, 0.75), 6.0, dt);
     state.vy = 0;
   }
 
@@ -738,11 +841,6 @@ export function stepLocomotion(
   ) {
     if (state.activeState === 'ClimbLedge' && state.pendingClimbMount) {
       state.pendingClimbMount = false;
-      state.x = clamp(state.x, -0.75, 0.75);
-      state.z = COURSE.platform.zMax - 0.75;
-      state.y = COURSE.platform.topY;
-      state.groundHeight = COURSE.platform.topY;
-      state.surfaceName = 'Zvednutá plošina';
       state.isGrounded = true;
       emitEvent(state, 'LedgeMount', 'Climb Ledge');
     } else if (state.activeState === 'Slide') {
@@ -904,86 +1002,97 @@ export function stepLocomotion(
   state.lastRootDeltaX = deltaX;
   state.lastRootDeltaZ = deltaZ;
 
-  // Apply X/Z with step-height & solid door wall checks
+  // Apply X/Z with solid wall, sliding door, and interior obstacle collisions for ALL 7 single-story buildings
   let nextX = clamp(state.x + deltaX, -WORLD_BOUND_X, WORLD_BOUND_X);
   let nextZ = clamp(state.z + deltaZ, -WORLD_BOUND_Z, WORLD_BOUND_Z);
 
-  // Prevent walking through closed door panel or frame jambs
-  const dw = COURSE.doorWall;
-  const inWallZ = Math.abs(nextZ - dw.z) < 0.35;
-  if (inWallZ && nextX >= dw.x - dw.width * 0.5 - 0.2 && nextX <= dw.x + dw.width * 0.5 + 0.2) {
-    const inOpening = Math.abs(nextX - dw.x) < dw.openingHalfWidth - 0.18;
-    const doorBlocked = !inOpening || state.doorOpenAmount < 0.65;
-    if (doorBlocked) {
-      nextZ = state.z < dw.z ? dw.z - 0.36 : dw.z + 0.36;
-    }
-  }
-
-  // Prevent walking through solid walls / closed sliding double doors of the enclosed building
   const bWallR = 0.28;
-  const bPad = b.wallThickness * 0.5 + bWallR;
-  const inBuildingZSpan = nextZ >= b.zMin - bPad && nextZ <= b.zMax + bPad;
-  const inBuildingXSpan = nextX >= b.xMin - bPad && nextX <= b.xMax + bPad;
-  const prevInsideX = state.x >= b.xMin && state.x <= b.xMax;
-  const prevInsideZ = state.z >= b.zMin && state.z <= b.zMax;
-  const wasInBuildingBox = prevInsideX && prevInsideZ;
+  for (let bi = 0; bi < COURSE.buildings.length; bi++) {
+    const b = COURSE.buildings[bi];
+    const bPad = b.wallThickness * 0.5 + bWallR;
 
-  // West wall (x = b.xMin)
-  if (inBuildingZSpan && Math.abs(nextX - b.xMin) < bPad) {
-    nextX = state.x < b.xMin ? b.xMin - bPad : b.xMin + bPad;
-  }
-  // North wall (z = b.zMin)
-  if (inBuildingXSpan && Math.abs(nextZ - b.zMin) < bPad) {
-    nextZ = state.z < b.zMin ? b.zMin - bPad : b.zMin + bPad;
-  }
-  // South wall (z = b.zMax)
-  if (inBuildingXSpan && Math.abs(nextZ - b.zMax) < bPad) {
-    nextZ = state.z > b.zMax ? b.zMax + bPad : b.zMax - bPad;
-  }
-  // East wall (x = b.xMax) with automatic sliding double door opening centered at doorZCenter
-  if (inBuildingZSpan && Math.abs(nextX - b.xMax) < bPad) {
-    const inDoorOpening = Math.abs(nextZ - b.doorZCenter) < b.doorOpeningHalfWidth - 0.24;
-    const doorOpenEnough = state.buildingDoorOpenAmount > 0.55;
-    if (!inDoorOpening || !doorOpenEnough) {
-      nextX = state.x >= b.xMax ? b.xMax + bPad : b.xMax - bPad;
-    }
-  }
-  // Keep player safely out of interior desk/rack obstacles when indoors
-  if (wasInBuildingBox || isInsideBuilding(nextX, nextZ, 0.05)) {
-    for (let i = 0; i < b.interiorObstacles.length; i++) {
-      const obs = b.interiorObstacles[i];
+    if (!b.enterable) {
+      // Solid exterior block (Panelák B, C, D)
       if (
-        nextX > obs.xMin - 0.2 &&
-        nextX < obs.xMax + 0.2 &&
-        nextZ > obs.zMin - 0.2 &&
-        nextZ < obs.zMax + 0.2
+        nextX > b.xMin - bPad &&
+        nextX < b.xMax + bPad &&
+        nextZ > b.zMin - bPad &&
+        nextZ < b.zMax + bPad
       ) {
-        const pushLeft = Math.abs(nextX - (obs.xMin - 0.2));
-        const pushRight = Math.abs(obs.xMax + 0.2 - nextX);
-        const pushTop = Math.abs(nextZ - (obs.zMin - 0.2));
-        const pushBottom = Math.abs(obs.zMax + 0.2 - nextZ);
-        const minPush = Math.min(pushLeft, pushRight, pushTop, pushBottom);
-        if (minPush === pushLeft) nextX = obs.xMin - 0.2;
-        else if (minPush === pushRight) nextX = obs.xMax + 0.2;
-        else if (minPush === pushTop) nextZ = obs.zMin - 0.2;
-        else nextZ = obs.zMax + 0.2;
+        const pushL = Math.abs(nextX - (b.xMin - bPad));
+        const pushR = Math.abs(b.xMax + bPad - nextX);
+        const pushN = Math.abs(nextZ - (b.zMin - bPad));
+        const pushS = Math.abs(b.zMax + bPad - nextZ);
+        const m = Math.min(pushL, pushR, pushN, pushS);
+        if (m === pushL) nextX = b.xMin - bPad;
+        else if (m === pushR) nextX = b.xMax + bPad;
+        else if (m === pushN) nextZ = b.zMin - bPad;
+        else nextZ = b.zMax + bPad;
+      }
+      continue;
+    }
+
+    const inZSpan = nextZ >= b.zMin - bPad && nextZ <= b.zMax + bPad;
+    const inXSpan = nextX >= b.xMin - bPad && nextX <= b.xMax + bPad;
+    const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
+    const distToThisDoor = Math.hypot(state.x - b.doorXCenter, state.z - doorZ);
+    const doorOpenEnough = distToThisDoor < 3.1 && state.buildingDoorOpenAmount > 0.55;
+
+    // West wall
+    if (inZSpan && Math.abs(nextX - b.xMin) < bPad) {
+      nextX = state.x < b.xMin ? b.xMin - bPad : b.xMin + bPad;
+    }
+    // East wall
+    if (inZSpan && Math.abs(nextX - b.xMax) < bPad) {
+      nextX = state.x > b.xMax ? b.xMax + bPad : b.xMax - bPad;
+    }
+    // North wall
+    if (inXSpan && Math.abs(nextZ - b.zMin) < bPad) {
+      const hasNorthDoor =
+        b.doorSide === 'north' &&
+        Math.abs(nextX - b.doorXCenter) < b.doorOpeningHalfWidth - 0.22 &&
+        doorOpenEnough;
+      if (!hasNorthDoor) {
+        nextZ = state.z <= b.zMin ? b.zMin - bPad : b.zMin + bPad;
       }
     }
-  }
+    // South wall
+    if (inXSpan && Math.abs(nextZ - b.zMax) < bPad) {
+      const hasSouthDoor =
+        b.doorSide === 'south' &&
+        Math.abs(nextX - b.doorXCenter) < b.doorOpeningHalfWidth - 0.22 &&
+        doorOpenEnough;
+      if (!hasSouthDoor) {
+        nextZ = state.z >= b.zMax ? b.zMax + bPad : b.zMax - bPad;
+      }
+    }
 
-  // Prevent walking sideways into the sheer sides of the raised platform if below topY - 0.38
-  const sampleNext = sampleGround(nextX, nextZ);
-  const stepDiff = sampleNext.height - state.y;
-  if (stepDiff > 0.42 && state.isGrounded) {
-    // Allow staying on current height unless climbing/jumping
-    nextX = state.x;
-    nextZ = state.z;
+    // Interior furniture / counter obstacles
+    for (let oi = 0; oi < b.interiorObstacles.length; oi++) {
+      const obs = b.interiorObstacles[oi];
+      if (
+        nextX > obs.xMin - 0.22 &&
+        nextX < obs.xMax + 0.22 &&
+        nextZ > obs.zMin - 0.22 &&
+        nextZ < obs.zMax + 0.22
+      ) {
+        const pushL = Math.abs(nextX - (obs.xMin - 0.22));
+        const pushR = Math.abs(obs.xMax + 0.22 - nextX);
+        const pushN = Math.abs(nextZ - (obs.zMin - 0.22));
+        const pushS = Math.abs(obs.zMax + 0.22 - nextZ);
+        const m = Math.min(pushL, pushR, pushN, pushS);
+        if (m === pushL) nextX = obs.xMin - 0.22;
+        else if (m === pushR) nextX = obs.xMax + 0.22;
+        else if (m === pushN) nextZ = obs.zMin - 0.22;
+        else nextZ = obs.zMax + 0.22;
+      }
+    }
   }
 
   state.x = nextX;
   state.z = nextZ;
 
-  // Indoor/outdoor transition with hysteresis around the East doorway threshold
+  // Indoor/outdoor transition with hysteresis around any enterable building doorway
   if (!state.isIndoor && isInsideBuilding(state.x, state.z, 0.14)) {
     state.isIndoor = true;
   } else if (state.isIndoor && !isInsideBuilding(state.x, state.z, -0.06)) {
@@ -991,9 +1100,9 @@ export function stepLocomotion(
   }
 
   // GroundDetector SphereCast update
-  const ground = sampleGround(state.x, state.z);
+  const ground = sampleGround(state.x, state.z, state.y);
   state.groundHeight = ground.height;
-  state.surfaceName = state.isIndoor ? 'Interiér budovy' : ground.surface;
+  state.surfaceName = ground.surface;
 
   const heightAboveGround = state.y - state.groundHeight;
   const wasGrounded = state.isGrounded;

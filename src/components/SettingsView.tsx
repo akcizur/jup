@@ -1,5 +1,4 @@
 import React from 'react';
-import { Camera, Gamepad2, Gauge, Keyboard, RotateCcw, Sliders, Smartphone } from 'lucide-react';
 import { DEFAULT_TRANSITION_CONFIG, type MotionBlurQuality } from '../core/cameraTransition';
 import {
   getGamepadProfileLabel,
@@ -54,68 +53,62 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-5 text-white">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-3">
+    <div className="flex flex-col gap-4 font-mono text-[#f2f2ef]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#f2f2ef] pb-3">
         <div>
-          <h2 className="font-display text-lg font-bold tracking-tight text-white">
-            Nastavení simulace a kamery
+          <h2 className="text-base font-bold tracking-wider text-white">
+            [nastavení.cfg] SIMULACE A KAMERA
           </h2>
-          <p className="mt-0.5 text-xs text-white/70">
-            Všechny úpravy parametrů se provádějí zde v hlavním menu. Během samotné hry je prostředí pevně uzamčené.
+          <p className="mt-0.5 text-xs text-[#9a9a94]">
+            Parametry se mění zde v hlavním menu. Během hry je prostředí pevně uzamčené.
           </p>
         </div>
         <button
           type="button"
           onClick={handleResetAll}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/20"
+          className="keycap px-3 py-1.5 text-[11px] whitespace-nowrap"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>Obnovit výchozí</span>
+          RST výchozí
         </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Movement & Physics */}
-        <section className="rounded-xl border border-white/15 bg-white/[0.06] p-4">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-            <Sliders className="h-4 w-4 text-[#fbbf24]" />
-            <span>Pohyb a fyzika</span>
+        <section className="nc-box border-[#f2f2ef] p-4">
+          <div className="mb-3 border-b border-dashed border-[#5c5c57] pb-1.5 text-xs font-bold tracking-wider text-white uppercase">
+            +-- pohyb.sys --+
           </div>
 
           <div className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-white/75">Režim pohybu</span>
-              <div className="flex rounded-lg border border-white/20 bg-black/35 p-0.5">
+              <span className="text-[11px] text-[#9a9a94]">Režim pohybu</span>
+              <div className="flex border border-[#5c5c57]">
                 <button
                   type="button"
                   onClick={() => onUpdateConfig({ applyRootMotion: true })}
-                  className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
-                    config.applyRootMotion
-                      ? 'bg-[#f59e0b] text-black font-semibold'
-                      : 'text-white/80 hover:text-white'
+                  className={`flex-1 py-1.5 text-xs font-bold ${
+                    config.applyRootMotion ? 'nc-selected' : 'crt-btn border-0'
                   }`}
                 >
-                  Root Motion
+                  {config.applyRootMotion ? '[Root Motion]' : 'Root Motion'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onUpdateConfig({ applyRootMotion: false })}
-                  className={`flex-1 rounded-md py-1.5 text-xs font-medium transition-colors ${
-                    !config.applyRootMotion
-                      ? 'bg-[#f59e0b] text-black font-semibold'
-                      : 'text-white/80 hover:text-white'
+                  className={`flex-1 py-1.5 text-xs font-bold border-l border-[#5c5c57] ${
+                    !config.applyRootMotion ? 'nc-selected' : 'crt-btn border-y-0 border-r-0'
                   }`}
                 >
-                  In-Place
+                  {!config.applyRootMotion ? '[In-Place]' : 'In-Place'}
                 </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>walkSpeed</span>
-                  <span className="font-mono tabular-nums text-white">{config.walkSpeed.toFixed(1)} m/s</span>
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">walkSpeed</span>
+                  <span className="tabular-nums text-white">{config.walkSpeed.toFixed(1)} m/s</span>
                 </span>
                 <input
                   type="range"
@@ -129,9 +122,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>runSpeed</span>
-                  <span className="font-mono tabular-nums text-white">{config.runSpeed.toFixed(1)} m/s</span>
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">runSpeed</span>
+                  <span className="tabular-nums text-white">{config.runSpeed.toFixed(1)} m/s</span>
                 </span>
                 <input
                   type="range"
@@ -145,9 +138,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>crouchSpeed</span>
-                  <span className="font-mono tabular-nums text-white">{config.crouchSpeed.toFixed(1)} m/s</span>
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">crouchSpeed</span>
+                  <span className="tabular-nums text-white">{config.crouchSpeed.toFixed(1)} m/s</span>
                 </span>
                 <input
                   type="range"
@@ -161,9 +154,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>jumpHeight</span>
-                  <span className="font-mono tabular-nums text-white">{config.jumpHeight.toFixed(2)} m</span>
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">jumpHeight</span>
+                  <span className="tabular-nums text-white">{config.jumpHeight.toFixed(2)} m</span>
                 </span>
                 <input
                   type="range"
@@ -177,9 +170,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>rotationSpeed</span>
-                  <span className="font-mono tabular-nums text-white">{config.rotationSpeed.toFixed(1)}</span>
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">rotationSpeed</span>
+                  <span className="tabular-nums text-white">{config.rotationSpeed.toFixed(1)}</span>
                 </span>
                 <input
                   type="range"
@@ -193,9 +186,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>gravity</span>
-                  <span className="font-mono tabular-nums text-white">{config.gravity.toFixed(1)} m/s²</span>
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">gravity</span>
+                  <span className="tabular-nums text-white">{config.gravity.toFixed(1)} m/s²</span>
                 </span>
                 <input
                   type="range"
@@ -212,48 +205,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
 
         {/* Isometric Camera & Slerp */}
-        <section className="rounded-xl border border-white/15 bg-white/[0.06] p-4">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
-            <Camera className="h-4 w-4 text-[#fbbf24]" />
-            <span>Izometrická kamera a Slerp</span>
+        <section className="nc-box border-[#f2f2ef] p-4">
+          <div className="mb-3 border-b border-dashed border-[#5c5c57] pb-1.5 text-xs font-bold tracking-wider text-white uppercase">
+            +-- kamera.sys --+
           </div>
 
           <div className="flex flex-col gap-3.5">
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-white/75">Sklon projekce</span>
-              <div className="flex rounded-lg border border-white/20 bg-black/35 p-0.5">
-                {(['true', 'fake'] as const).map((mode) => (
+              <span className="text-[11px] text-[#9a9a94]">Sklon projekce</span>
+              <div className="flex border border-[#5c5c57]">
+                {(['true', 'fake'] as const).map((mode, idx) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => onUpdateCameraSettings({ isoProjection: mode })}
-                    className={`flex-1 rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
+                    className={`flex-1 py-1.5 text-xs font-bold ${idx > 0 ? 'border-l border-[#5c5c57]' : ''} ${
                       cameraSettings.isoProjection === mode
-                        ? 'bg-[#f59e0b] text-black font-semibold'
-                        : 'text-white/80 hover:text-white'
+                        ? 'nc-selected'
+                        : 'crt-btn border-y-0 border-r-0'
                     }`}
                   >
-                    {mode === 'true' ? '35.3° True Iso' : '30° Fake Iso'}
+                    {cameraSettings.isoProjection === mode
+                      ? `[${mode === 'true' ? '35.3° True Iso' : '30° Fake Iso'}]`
+                      : mode === 'true'
+                        ? '35.3° True Iso'
+                        : '30° Fake Iso'}
                   </button>
                 ))}
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-white/75">
-                <Gauge className="h-3.5 w-3.5 text-white/55" />
-                <span>Rychlost simulace animací</span>
-              </span>
-              <div className="flex rounded-lg border border-white/20 bg-black/35 p-0.5">
-                {[0.25, 0.5, 1.0].map((s) => (
+              <span className="text-[11px] text-[#9a9a94]">Rychlost simulace animací</span>
+              <div className="flex border border-[#5c5c57]">
+                {[0.25, 0.5, 1.0].map((s, idx) => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => onUpdateCameraSettings({ timeScale: s })}
-                    className={`flex-1 rounded-md py-1.5 font-mono text-xs font-medium transition-colors ${
+                    className={`flex-1 py-1.5 text-xs font-bold ${idx > 0 ? 'border-l border-[#5c5c57]' : ''} ${
                       cameraSettings.timeScale === s
-                        ? 'bg-[#f59e0b] text-black font-semibold'
-                        : 'text-white/80 hover:text-white'
+                        ? 'nc-selected'
+                        : 'crt-btn border-y-0 border-r-0'
                     }`}
                   >
                     {s}×
@@ -264,9 +257,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>Slerp délka</span>
-                  <span className="font-mono tabular-nums text-white">
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">Slerp délka</span>
+                  <span className="tabular-nums text-white">
                     {cameraSettings.transition.duration.toFixed(2)} s
                   </span>
                 </span>
@@ -289,9 +282,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
 
               <label className="flex flex-col gap-1">
-                <span className="flex justify-between text-xs text-white/75">
-                  <span>blurMax</span>
-                  <span className="font-mono tabular-nums text-white">
+                <span className="flex justify-between text-xs">
+                  <span className="text-[#9a9a94]">blurMax</span>
+                  <span className="tabular-nums text-white">
                     {cameraSettings.transition.blurMax.toFixed(2)}
                   </span>
                 </span>
@@ -314,9 +307,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-3">
-              <div className="flex flex-wrap items-center gap-5">
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-dashed border-[#5c5c57] pt-3 text-xs">
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[#f2f2ef]">
                   <input
                     type="checkbox"
                     checked={cameraSettings.transition.blurEnabled}
@@ -328,34 +321,34 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         },
                       })
                     }
-                    className="h-4 w-4 rounded border-white/30 accent-[#f59e0b]"
+                    className="crt-check h-4 w-4"
                   />
-                  Motion Blur
+                  <span>Motion Blur</span>
                 </label>
 
-                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-white">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[#f2f2ef]">
                   <input
                     type="checkbox"
                     checked={cameraSettings.showGizmos}
                     onChange={(e) => onUpdateCameraSettings({ showGizmos: e.target.checked })}
-                    className="h-4 w-4 rounded border-white/30 accent-[#f59e0b]"
+                    className="crt-check h-4 w-4"
                   />
-                  Zobrazit gizmo
+                  <span>Zobrazit gizmo</span>
                 </label>
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-mono tabular-nums">
-                <span className="text-white/60">Blur tier</span>
+              <div className="flex items-center gap-2 tabular-nums">
+                <span className="text-[#9a9a94]">BLUR:</span>
                 <span
-                  className={`rounded px-2 py-0.5 font-semibold ${
+                  className={`border px-1.5 py-0.5 text-[11px] font-bold ${
                     blurTier === 'Full'
-                      ? 'bg-emerald-500/80 text-black'
+                      ? 'border-[#7ee787] text-[#7ee787]'
                       : blurTier === 'HalfRes'
-                        ? 'bg-amber-400/90 text-black'
-                        : 'bg-white/20 text-white'
+                        ? 'border-[#f59e0b] text-[#f59e0b]'
+                        : 'border-[#5c5c57] text-[#9a9a94]'
                   }`}
                 >
-                  {blurTier}
+                  [{blurTier}]
                 </span>
               </div>
             </div>
@@ -363,70 +356,71 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </section>
       </div>
 
+      {/* Auto-Detected Input Devices */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
         {(
           [
             {
               id: 'kbm' as const,
+              tag: 'KBM',
               title: 'Klávesnice a myš',
-              icon: Keyboard,
               detail: getInputGlyphs('kbm', gamepadProfile).hintGameplay,
-              status: inputDevice === 'kbm' ? 'Aktivní' : 'Připraveno',
+              status: inputDevice === 'kbm' ? 'AKTIVNÍ' : 'READY',
             },
             {
               id: 'gamepad' as const,
+              tag: 'PAD',
               title: gamepadConnected ? `Gamepad (${getGamepadProfileLabel(gamepadProfile)})` : 'Gamepad',
-              icon: Gamepad2,
               detail: getInputGlyphs('gamepad', gamepadProfile).hintGameplay,
-              status: inputDevice === 'gamepad' ? 'Aktivní' : gamepadConnected ? 'Připojen' : 'Nepřipojen',
+              status: inputDevice === 'gamepad' ? 'AKTIVNÍ' : gamepadConnected ? 'PŘIPOJEN' : 'OFFLINE',
             },
             {
               id: 'touch' as const,
+              tag: 'TCH',
               title: 'Dotyk (mobil / tablet)',
-              icon: Smartphone,
               detail: getInputGlyphs('touch', gamepadProfile).hintGameplay,
-              status: inputDevice === 'touch' ? 'Aktivní' : 'Připraveno',
+              status: inputDevice === 'touch' ? 'AKTIVNÍ' : 'READY',
             },
           ] as const
         ).map((item) => {
-          const Icon = item.icon;
           const active = inputDevice === item.id;
           return (
             <div
               key={item.id}
-              className={`rounded-xl border px-3.5 py-3 text-xs transition-colors ${
+              className={`border px-3.5 py-3 text-xs ${
                 active
-                  ? 'border-[#f59e0b]/80 bg-[#f59e0b]/10 text-white'
-                  : 'border-white/15 bg-black/35 text-white/75'
+                  ? 'border-[#f59e0b] bg-black text-white'
+                  : 'border-[#5c5c57] bg-black/80 text-[#9a9a94]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                  <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#fbbf24]' : 'text-white/60'}`} />
+                <span className="font-bold text-white">
+                  <span className="mr-1.5 text-[#f59e0b]">[{item.tag}]</span>
                   {item.title}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                  className={`px-1.5 py-0.5 text-[10px] font-bold ${
                     active
-                      ? 'bg-[#f59e0b] text-black'
+                      ? 'nc-selected'
                       : item.id === 'gamepad' && gamepadConnected
-                        ? 'bg-emerald-500/80 text-black'
-                        : 'bg-white/15 text-white/70'
+                        ? 'border border-[#7ee787] text-[#7ee787]'
+                        : 'border border-[#5c5c57] text-[#9a9a94]'
                   }`}
                 >
                   {item.status}
                 </span>
               </div>
-              <p className="mt-1.5 leading-relaxed text-[11px] text-white/70">{item.detail}</p>
+              <p className="mt-1.5 leading-relaxed text-[11px]">{item.detail}</p>
               {item.id === 'gamepad' && gamepadName && (
-                <p className="mt-1 truncate font-mono text-[10px] text-[#7dd3fc]">{gamepadName}</p>
+                <p className="mt-1 truncate text-[10px] text-[#f59e0b]">{gamepadName}</p>
               )}
             </div>
           );
         })}
       </div>
-      <div className="rounded-xl border border-white/15 bg-black/35 px-4 py-2.5 text-[11px] text-white/70">
-        Systém se automaticky přepne podle posledního aktivního zařízení (klávesa/myš, tlačítko nebo páčka gamepadu, dotyk na displeji).
+
+      <div className="nc-box px-4 py-2 text-[11px] text-[#9a9a94]">
+        Systém se automaticky přepne podle posledního aktivního zařízení (klávesa/myš, gamepad nebo dotyk).
       </div>
     </div>
   );

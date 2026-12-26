@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCode2, Folder } from 'lucide-react';
 import { ROOT_MOTION_DECISIONS } from '../core/catalog';
 import { generateUnityPackageFiles } from '../core/unityPackage';
 import type { MovementConfig } from '../core/types';
@@ -34,38 +33,37 @@ export const PackageView: React.FC<PackageViewProps> = ({
   };
 
   return (
-    <div className="space-y-6 text-white">
-      <div className="flex flex-col justify-between gap-3 border-b border-white/15 pb-4 md:flex-row md:items-end">
+    <div className="space-y-5 font-mono text-[#f2f2ef]">
+      <div className="flex flex-col justify-between gap-3 border-b border-[#f2f2ef] pb-3 md:flex-row md:items-end">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-            Unity balíček a generátor C# skriptů
+          <h2 className="text-base font-bold tracking-wider text-white">
+            [balíček.zip] UNITY EXPORT &amp; C# SKRIPTY
           </h2>
-          <p className="mt-1 max-w-[66ch] text-xs leading-relaxed text-white/75 sm:text-sm">
-            Změny parametrů okamžitě upraví chování postavy ve hře i vygenerované C# skripty,
-            Editor wizard a <span className="font-mono text-white">package.json</span>.
+          <p className="mt-0.5 max-w-[66ch] text-xs text-[#9a9a94]">
+            Změny parametrů ihned upraví chování postavy i vygenerované C# skripty, Editor wizard a{' '}
+            <span className="text-[#f59e0b]">package.json</span>.
           </p>
         </div>
         <button
           type="button"
           onClick={onDownloadZip}
           disabled={downloading}
-          className="inline-flex items-center gap-2 rounded-md bg-[#f59e0b] px-4 py-2 text-xs font-semibold text-black whitespace-nowrap shrink-0 hover:bg-[#fbbf24] disabled:opacity-60"
+          className="keycap-red px-4 py-2 text-xs whitespace-nowrap shrink-0 disabled:opacity-60"
         >
-          <Download className="h-4 w-4" />
-          <span>{downloading ? 'Připravuji ZIP...' : 'Stáhnout balíček (.zip)'}</span>
+          {downloading ? 'BALÍM ZIP...' : 'STÁHNOUT .ZIP'}
         </button>
       </div>
 
       {/* Live Inspector / Package configuration */}
-      <section className="rounded-xl border border-white/15 bg-white/[0.06] p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-white">Konfigurace Inspectoru a manifestu</h3>
-          <div className="flex rounded-md border border-white/20 bg-white/10 p-0.5">
+      <section className="nc-box border-[#f2f2ef] p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-dashed border-[#5c5c57] pb-2">
+          <h3 className="text-sm font-bold tracking-wider text-white">KONFIGURACE MANIFESTU</h3>
+          <div className="flex border border-[#5c5c57]">
             <button
               type="button"
               onClick={() => onUpdateConfig({ applyRootMotion: true })}
-              className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-                config.applyRootMotion ? 'bg-[#f59e0b] text-black font-semibold' : 'text-white/80'
+              className={`px-3 py-1 text-xs font-bold whitespace-nowrap ${
+                config.applyRootMotion ? 'nc-selected' : 'crt-btn border-0'
               }`}
             >
               Root Motion
@@ -73,8 +71,8 @@ export const PackageView: React.FC<PackageViewProps> = ({
             <button
               type="button"
               onClick={() => onUpdateConfig({ applyRootMotion: false })}
-              className={`rounded px-3 py-1 text-xs font-medium whitespace-nowrap ${
-                !config.applyRootMotion ? 'bg-[#f59e0b] text-black font-semibold' : 'text-white/80'
+              className={`px-3 py-1 text-xs font-bold whitespace-nowrap border-l border-[#5c5c57] ${
+                !config.applyRootMotion ? 'nc-selected' : 'crt-btn border-y-0 border-r-0'
               }`}
             >
               In-Place
@@ -84,38 +82,38 @@ export const PackageView: React.FC<PackageViewProps> = ({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="flex flex-col gap-1 text-xs">
-            <span className="font-medium text-white/70">Název balíčku (UPM)</span>
+            <span className="text-[#9a9a94]">Název balíčku (UPM)</span>
             <input
               type="text"
               value={config.packageName}
               onChange={(e) => onUpdateConfig({ packageName: e.target.value })}
-              className="rounded border border-white/25 bg-black/50 px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#f59e0b] focus:outline-none"
+              className="border border-[#f2f2ef] bg-black px-2.5 py-1.5 text-xs text-white focus:border-[#f59e0b] focus:outline-none"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs">
-            <span className="font-medium text-white/70">Autor</span>
+            <span className="text-[#9a9a94]">Autor</span>
             <input
               type="text"
               value={config.authorName}
               onChange={(e) => onUpdateConfig({ authorName: e.target.value })}
-              className="rounded border border-white/25 bg-black/50 px-2.5 py-1.5 text-xs text-white focus:border-[#f59e0b] focus:outline-none"
+              className="border border-[#f2f2ef] bg-black px-2.5 py-1.5 text-xs text-white focus:border-[#f59e0b] focus:outline-none"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs">
-            <span className="font-medium text-white/70">Verze</span>
+            <span className="text-[#9a9a94]">Verze</span>
             <input
               type="text"
               value={config.packageVersion}
               onChange={(e) => onUpdateConfig({ packageVersion: e.target.value })}
-              className="rounded border border-white/25 bg-black/50 px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#f59e0b] focus:outline-none"
+              className="border border-[#f2f2ef] bg-black px-2.5 py-1.5 text-xs text-white focus:border-[#f59e0b] focus:outline-none"
             />
           </label>
           <label className="flex flex-col gap-1 text-xs">
-            <span className="font-medium text-white/70">Unity verze</span>
+            <span className="text-[#9a9a94]">Unity verze</span>
             <select
               value={config.unityVersion}
               onChange={(e) => onUpdateConfig({ unityVersion: e.target.value })}
-              className="rounded border border-white/25 bg-black/70 px-2.5 py-1.5 font-mono text-xs text-white focus:border-[#f59e0b] focus:outline-none"
+              className="border border-[#f2f2ef] bg-black px-2.5 py-1.5 text-xs text-white focus:border-[#f59e0b] focus:outline-none"
             >
               <option value="2021.3">2021.3 LTS</option>
               <option value="2022.3">2022.3 LTS</option>
@@ -124,7 +122,7 @@ export const PackageView: React.FC<PackageViewProps> = ({
           </label>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/15 pt-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-4 grid grid-cols-1 gap-4 border-t border-dashed border-[#5c5c57] pt-3 sm:grid-cols-2 lg:grid-cols-5">
           {[
             ['walkSpeed', 0.8, 4.0, 0.1, 'm/s'],
             ['runSpeed', 3.0, 8.5, 0.1, 'm/s'],
@@ -137,8 +135,8 @@ export const PackageView: React.FC<PackageViewProps> = ({
             return (
               <label key={key as string} className="flex flex-col gap-1.5 text-xs">
                 <span className="flex justify-between">
-                  <span className="font-mono text-white/75">{key as string}</span>
-                  <span className="font-mono tabular-nums font-medium text-white">
+                  <span className="text-[#9a9a94]">{key as string}</span>
+                  <span className="tabular-nums text-white">
                     {val.toFixed(1)} {unit as string}
                   </span>
                 </span>
@@ -157,12 +155,11 @@ export const PackageView: React.FC<PackageViewProps> = ({
         </div>
       </section>
 
-      {/* File explorer + Code preview */}
-      <section className="grid grid-cols-1 overflow-hidden rounded-xl border border-white/15 bg-white/[0.06] lg:grid-cols-12">
-        <aside className="border-b border-white/15 bg-black/35 p-3 lg:col-span-4 lg:border-r lg:border-b-0">
-          <div className="mb-2 flex items-center gap-1.5 px-2 text-xs font-semibold text-white">
-            <Folder className="h-3.5 w-3.5 text-[#f59e0b]" />
-            <span className="truncate font-mono">{config.packageName}/</span>
+      {/* File explorer + Code preview (exact Norton Commander split pane!) */}
+      <section className="grid grid-cols-1 overflow-hidden border border-[#f2f2ef] bg-black lg:grid-cols-12">
+        <aside className="border-b border-[#f2f2ef] p-3 lg:col-span-4 lg:border-r lg:border-b-0">
+          <div className="mb-2 border-b border-dashed border-[#5c5c57] px-1 pb-1 text-xs font-bold text-white">
+            &gt;ADRESÁŘ&lt; {config.packageName}\
           </div>
           <div className="flex flex-col gap-0.5">
             {files.map((file) => {
@@ -172,14 +169,11 @@ export const PackageView: React.FC<PackageViewProps> = ({
                   key={file.path}
                   type="button"
                   onClick={() => setSelectedPath(file.path)}
-                  className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
-                    active
-                      ? 'bg-[#f59e0b] text-black font-semibold'
-                      : 'text-white/80 hover:bg-white/10 hover:text-white'
+                  className={`flex items-center gap-1.5 px-2 py-1 text-left text-[11px] ${
+                    active ? 'nc-selected' : 'text-[#f2f2ef] hover:bg-[#f59e0b]/25'
                   }`}
                 >
-                  <FileCode2 className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                  <span className="truncate font-mono">{file.path}</span>
+                  <span className="truncate">{active ? `[${file.path}]` : ` ${file.path}`}</span>
                 </button>
               );
             })}
@@ -187,48 +181,43 @@ export const PackageView: React.FC<PackageViewProps> = ({
         </aside>
 
         <div className="flex flex-col lg:col-span-8">
-          <div className="flex items-center justify-between gap-4 border-b border-white/15 bg-white/[0.06] px-4 py-2.5">
+          <div className="flex items-center justify-between gap-4 border-b border-[#f2f2ef] bg-black px-3.5 py-2">
             <div className="min-w-0">
-              <div className="truncate font-mono text-xs font-semibold text-white">
-                {selectedFile.path}
-              </div>
-              <div className="truncate text-xs text-white/60">{selectedFile.description}</div>
+              <div className="truncate text-xs font-bold text-white">{selectedFile.path}</div>
+              <div className="truncate text-[11px] text-[#9a9a94]">{selectedFile.description}</div>
             </div>
             <button
               type="button"
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-medium text-white whitespace-nowrap shrink-0 hover:bg-white/20"
+              className="keycap px-2.5 py-1 text-[11px] whitespace-nowrap shrink-0"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Zkopírováno' : 'Kopírovat'}</span>
+              {copied ? 'OK' : 'KOPÍROVAT'}
             </button>
           </div>
-          <pre className="hud-scroll max-h-[380px] overflow-auto bg-black/70 p-4 font-mono text-xs leading-relaxed text-white/95">
+          <pre className="hud-scroll max-h-[380px] overflow-auto bg-black p-3.5 text-[11px] leading-relaxed text-[#f2f2ef]">
             <code>{selectedFile.content}</code>
           </pre>
         </div>
       </section>
 
       {/* Root Motion vs In-Place Decision Table */}
-      <section className="rounded-xl border border-white/15 bg-white/[0.06] p-4">
-        <h3 className="text-sm font-semibold text-white">
-          Root Motion vs. In-Place — rozhodovací tabulka
-        </h3>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-xs sm:text-sm">
+      <section className="nc-box border-[#f2f2ef] p-4">
+        <h3 className="text-sm font-bold tracking-wider text-white">ROOT MOTION VS. IN-PLACE</h3>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-xs">
             <thead>
-              <tr className="border-b border-white/20 text-xs font-semibold text-white/75">
-                <th className="py-2 pr-4">Situace</th>
-                <th className="py-2 pr-4">Doporučení</th>
-                <th className="py-2">Poznámka</th>
+              <tr className="border-b border-[#f2f2ef] text-[11px] font-bold text-[#9a9a94]">
+                <th className="py-2 pr-4">SITUACE</th>
+                <th className="py-2 pr-4">DOPORUČENÍ</th>
+                <th className="py-2">POZNÁMKA</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/10 text-xs">
+            <tbody className="divide-y divide-dashed divide-[#5c5c57] text-[11px]">
               {ROOT_MOTION_DECISIONS.map((row) => (
                 <tr key={row.situation}>
-                  <td className="py-2.5 pr-4 font-medium text-white">{row.situation}</td>
-                  <td className="py-2.5 pr-4 font-mono text-[#fbbf24]">{row.recommendation}</td>
-                  <td className="py-2.5 text-white/70">{row.detail}</td>
+                  <td className="py-2 pr-4 font-bold text-white">{row.situation}</td>
+                  <td className="py-2 pr-4 text-[#f59e0b]">{row.recommendation}</td>
+                  <td className="py-2 text-[#9a9a94]">{row.detail}</td>
                 </tr>
               ))}
             </tbody>

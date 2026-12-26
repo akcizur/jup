@@ -1,14 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import {
-  Check,
-  Hand,
-  Home,
-  RotateCcw,
-  RotateCw,
-  Trash2,
-} from 'lucide-react';
 import type {
   GameMode,
   HudSnapshot,
@@ -52,6 +44,11 @@ import {
 } from '../core/cameraTransition';
 import { ANIMATION_CLIP_MAP } from '../core/catalog';
 import { buildDemoCourse } from './demoCourse';
+import { createLivingWorldVisuals } from './livingWorldMeshes';
+import {
+  createInitialLivingWorld,
+  stepLivingWorld,
+} from '../core/livingWorld';
 import { createFactoryBuilderVisuals } from './factoryBuilder';
 import { createHumanoidRig } from './humanoidRig';
 import { updateHumanoidPose } from './poseAnimator';
@@ -67,6 +64,8 @@ import {
   type TouchInputState,
 } from '../core/inputSystem';
 import { TouchControls } from '../components/TouchControls';
+import { SegmentedBar } from '../components/SegmentedBar';
+import { createPs1PostPass } from './ps1Pass';
 
 interface SandboxViewportProps {
   simRef: React.MutableRefObject<LocomotionState>;
@@ -108,20 +107,17 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 const STATIC_BUILD_OBSTACLES: RectObstacle[] = [
-  { xMin: COURSE.platform.xMin, xMax: COURSE.platform.xMax, zMin: COURSE.platform.zMin, zMax: COURSE.platform.zMax },
-  { xMin: COURSE.ramp.xMin, xMax: COURSE.ramp.xMax, zMin: COURSE.ramp.zMin, zMax: COURSE.ramp.zMax },
-  { xMin: COURSE.stairs.xMin, xMax: COURSE.stairs.xMax, zMin: COURSE.stairs.zMin, zMax: COURSE.stairs.zMax },
+  ...COURSE.buildings.map((b) => ({
+    xMin: b.xMin - 0.5,
+    xMax: b.xMax + 0.5,
+    zMin: b.zMin - 0.5,
+    zMax: b.zMax + 0.5,
+  })),
   {
-    xMin: COURSE.doorWall.x - COURSE.doorWall.width * 0.5,
-    xMax: COURSE.doorWall.x + COURSE.doorWall.width * 0.5,
-    zMin: COURSE.doorWall.z - 0.5,
-    zMax: COURSE.doorWall.z + 0.5,
-  },
-  {
-    xMin: COURSE.building.xMin - 0.6,
-    xMax: COURSE.building.xMax + 1.2,
-    zMin: COURSE.building.zMin - 0.6,
-    zMax: COURSE.building.zMax + 0.6,
+    xMin: -50,
+    xMax: 50,
+    zMin: COURSE.road.zMin,
+    zMax: COURSE.road.zMax,
   },
 ];
 
@@ -205,7 +201,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const panOffsetRef = useRef<GridCell>({ x: 0, z: 0 });
   const targetPanOffsetRef = useRef<GridCell>({ x: 0, z: 0 });
   const blurOverlayRef = useRef<HTMLDivElement | null>(null);
-  const biosHudRef = useRef<HTMLPreElement | null>(null);
   const lastBlurTierRef = useRef<MotionBlurQuality>('Full');
   const gameModeRef = useRef<GameMode>(gameMode);
   const playModeRef = useRef<PlayMode>(playMode);
@@ -427,28 +422,30 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       }
     })();
 
-    const isMobile = window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl && !isMobile,
+      antialias: false,
       powerPreference: 'high-performance',
     });
-    const maxDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : window.innerWidth < 1100 ? 1.5 : 2);
-    let currentDpr = maxDpr;
+    // Lock crisp low-res PS1 pixel density (zero smoothing / zero AA)
+    let currentDpr = 1;
     let dprAdjustCooldown = 0;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(currentDpr);
-    renderer.shadowMap.enabled = !isSoftwareGl && !isMobile;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
 
     const width = container.clientWidth || window.innerWidth || 1280;
     const height = container.clientHeight || window.innerHeight || 720;
     renderer.setSize(width, height);
+    renderer.domElement.style.imageRendering = 'pixelated';
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     renderer.domElement.setAttribute('data-testid', 'sandbox-canvas');
+
+    const ps1Pass = createPs1PostPass(width, height);
 
     const handleLost = (e: Event) => {
       e.preventDefault();
@@ -459,13 +456,14 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     renderer.domElement.addEventListener('webglcontextrestored', handleRestored);
 
     const scene = new THREE.Scene();
-    const bgHex = 0x141b24;
+    // Winter overcast Eastern-Bloc dusk slate atmosphere with light readable horizon fog
+    const bgHex = 0x263342;
     scene.background = new THREE.Color(bgHex);
-    scene.fog = new THREE.Fog(bgHex, 24, 64);
+    scene.fog = new THREE.FogExp2(0x324254, 0.011);
 
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
-    const envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+    const envTex = pmrem.fromScene(roomEnv, 0.06).texture;
     scene.environment = envTex;
     roomEnv.dispose();
     pmrem.dispose();
@@ -474,7 +472,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let currentElevation = ISO_PROJECTIONS[cameraSettingsRef.current.isoProjection].elevationRad;
     let currentIsoYaw = getIsometricYawRadians(isoAngleIndexRef.current);
     let lastSnappedIndex = isoAngleIndexRef.current;
-    let lastAppliedBlurPx = 0;
+    let lastAppliedBlurPx = -1;
     let lastEdgeOpacity = '';
     let lastPromptsHidden = false;
     const promptCache = new Map<string, { sx: number; sy: number; near: boolean; visible: boolean }>();
@@ -531,7 +529,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       return _raycaster.ray.intersectPlane(_groundPlane, out) !== null;
     };
 
-    _currentTarget.set(0.2, 0.85, -1.5);
+    _currentTarget.set(0.0, 1.35, -1.6);
     camera.position.set(
       _currentTarget.x + Math.sin(currentIsoYaw) * Math.cos(currentElevation) * ISO_DISTANCE,
       _currentTarget.y + Math.sin(currentElevation) * ISO_DISTANCE,
@@ -541,33 +539,43 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld(true);
 
-    // 3-point twilight proving-ground rig (cool sky fill, warm golden key, crisp cyan rim)
-    const hemi = new THREE.HemisphereLight(0x7aa2d4, 0x1e293b, 0.9);
+    // Warm-vs-cool Lumen-inspired lighting rig with clean gradient dusk shadows
+    const hemi = new THREE.HemisphereLight(0xa4bedb, 0x262b33, 1.45);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xffdfb0, 2.25);
+    const keyLight = new THREE.DirectionalLight(0xffe1b8, 2.1);
     keyLight.position.set(8, 15, 9);
-    keyLight.castShadow = !isSoftwareGl && !isMobile;
+    keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 42;
-    const sd = 10;
+    keyLight.shadow.camera.far = 45;
+    const sd = 14;
     keyLight.shadow.camera.left = -sd;
     keyLight.shadow.camera.right = sd;
     keyLight.shadow.camera.top = sd;
     keyLight.shadow.camera.bottom = -sd;
-    keyLight.shadow.bias = -0.0005;
-    keyLight.shadow.normalBias = 0.025;
+    keyLight.shadow.bias = -0.0007;
+    keyLight.shadow.normalBias = 0.03;
     scene.add(keyLight);
     scene.add(keyLight.target);
 
-    const rimLight = new THREE.DirectionalLight(0x5ec8f2, 1.15);
-    rimLight.position.set(-9, 8, -10);
+    const rimLight = new THREE.DirectionalLight(0x6b96c4, 1.25);
+    rimLight.position.set(-10, 9, -11);
     scene.add(rimLight);
 
-    const maxAniso = renderer.capabilities.getMaxAnisotropy();
+    // Warm tungsten doorway bounce light spilling out from the panel house South entrance onto the walkway
+    const doorwayLumenLight = new THREE.PointLight(0xffad4f, 13.5, 14.5, 1.55);
+    doorwayLumenLight.position.set(COURSE.building.doorXCenter, 2.1, COURSE.building.zMax + 1.0);
+    scene.add(doorwayLumenLight);
+
+    const maxAniso = 1;
     const course = buildDemoCourse(maxAniso);
     scene.add(course.group);
+
+    const livingWorld = createInitialLivingWorld();
+    const livingVisuals = createLivingWorldVisuals(livingWorld);
+    livingVisuals.sync(livingWorld);
+    scene.add(livingVisuals.root);
 
     const factory = createFactoryBuilderVisuals();
     scene.add(factory.root);
@@ -575,23 +583,51 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const rig = createHumanoidRig();
     scene.add(rig.root);
 
+    // Apply crisp PS1 low-poly aesthetic: flatShading on solid meshes + NearestFilter textures (no blurry filtering)
+    const visitedTex = new Set<THREE.Texture>();
+    const visitedMat = new Set<THREE.Material>();
+    scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m || visitedMat.has(m)) continue;
+        visitedMat.add(m);
+        if (m instanceof THREE.MeshStandardMaterial) {
+          if (!m.transparent) {
+            m.flatShading = true;
+          }
+          const maps = [m.map, m.roughnessMap, m.bumpMap, m.normalMap, m.emissiveMap];
+          for (const tex of maps) {
+            if (!tex || visitedTex.has(tex)) continue;
+            visitedTex.add(tex);
+            tex.minFilter = THREE.NearestFilter;
+            tex.magFilter = THREE.NearestFilter;
+            tex.generateMipmaps = false;
+            tex.anisotropy = 1;
+            tex.needsUpdate = true;
+          }
+          m.needsUpdate = true;
+        }
+      }
+    });
+
     const particles = new ParticlePool();
     scene.add(particles.mesh);
 
     const shadowTex = createContactShadowTexture();
-    const contactShadowGeo = new THREE.CircleGeometry(0.64, 16);
+    const contactShadowGeo = new THREE.CircleGeometry(0.64, 10);
     const contactShadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
       depthWrite: false,
-      opacity: 0.72,
+      opacity: 0.78,
     });
     const contactShadow = new THREE.Mesh(contactShadowGeo, contactShadowMat);
     contactShadow.rotation.x = -Math.PI / 2;
     scene.add(contactShadow);
 
     const gizmoGroup = new THREE.Group();
-    const sphereGizmoGeo = new THREE.SphereGeometry(0.2, 14, 10);
+    const sphereGizmoGeo = new THREE.SphereGeometry(0.2, 8, 6);
     const sphereGizmoMat = new THREE.MeshBasicMaterial({
       color: 0x10b981,
       wireframe: true,
@@ -647,6 +683,25 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         }
       } catch {
         // ignore pointer lock restrictions in embedded frames
+      }
+    };
+    const safeSetPointerCapture = (el: Element | null, pointerId: number) => {
+      if (!el || typeof el.setPointerCapture !== 'function') return;
+      try {
+        if (document.pointerLockElement) return;
+        el.setPointerCapture(pointerId);
+      } catch {
+        // ignore InvalidStateError / NotFoundError for inactive, synthetic, or pointer-locked pointers
+      }
+    };
+    const safeReleasePointerCapture = (el: Element | null, pointerId: number) => {
+      if (!el || typeof el.releasePointerCapture !== 'function') return;
+      try {
+        if (el.hasPointerCapture?.(pointerId)) {
+          el.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // ignore if capture was never acquired or already released by browser
       }
     };
 
@@ -709,7 +764,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       // Multi-touch gesture tracking (2-finger pinch zoom + pan; 1-finger tap/pan in Build mode)
       if (e.pointerType === 'touch') {
         activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        renderer.domElement.setPointerCapture?.(e.pointerId);
+        safeSetPointerCapture(renderer.domElement, e.pointerId);
         if (activeTouches.size === 2) {
           const pts = Array.from(activeTouches.values());
           lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -729,13 +784,22 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         isFpwDragging = true;
         fpwDragLastX = e.clientX;
         fpwDragLastY = e.clientY;
-        renderer.domElement.setPointerCapture?.(e.pointerId);
         if (e.button === 0 && document.pointerLockElement !== renderer.domElement) {
+          let lockAttempted = false;
           try {
-            renderer.domElement.requestPointerLock?.();
+            const maybePromise = renderer.domElement.requestPointerLock?.() as unknown as Promise<void> | undefined;
+            lockAttempted = Boolean(maybePromise);
+            maybePromise?.catch?.(() => {
+              // iframe or browser cooldown may reject pointer lock; drag fallback still works seamlessly
+            });
           } catch {
             // iframe may reject pointer lock; drag fallback still works seamlessly
           }
+          if (!lockAttempted) {
+            safeSetPointerCapture(renderer.domElement, e.pointerId);
+          }
+        } else {
+          safeSetPointerCapture(renderer.domElement, e.pointerId);
         }
         return;
       }
@@ -746,7 +810,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         isPanning = true;
         panLastX = e.clientX;
         panLastY = e.clientY;
-        renderer.domElement.setPointerCapture?.(e.pointerId);
+        safeSetPointerCapture(renderer.domElement, e.pointerId);
         return;
       }
 
@@ -868,19 +932,19 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           lastTouchMid = null;
           touchTapStart = null;
         }
-        renderer.domElement.releasePointerCapture?.(e.pointerId);
+        safeReleasePointerCapture(renderer.domElement, e.pointerId);
         return;
       }
 
       if (isFpwDragging && (e.button === 0 || e.button === 2)) {
         isFpwDragging = false;
-        renderer.domElement.releasePointerCapture?.(e.pointerId);
+        safeReleasePointerCapture(renderer.domElement, e.pointerId);
         return;
       }
 
       if (isPanning && (e.button === 1 || e.button === 2)) {
         isPanning = false;
-        renderer.domElement.releasePointerCapture?.(e.pointerId);
+        safeReleasePointerCapture(renderer.domElement, e.pointerId);
         return;
       }
       if (beltDragStart && e.button === 0 && buildModeRef.current) {
@@ -916,6 +980,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       }
       isPanning = false;
       isFpwDragging = false;
+      safeReleasePointerCapture(renderer.domElement, e.pointerId);
     };
 
     const onDoubleClick = (e: MouseEvent) => {
@@ -1032,6 +1097,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       const h = container.clientHeight || window.innerHeight || 720;
       applyProjection(currentOrthoSize);
       renderer.setSize(w, h);
+      ps1Pass.resize(w, h);
     });
     ro.observe(container);
 
@@ -1039,7 +1105,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let disposed = false;
     let lastTime = performance.now();
     let hudAccum = 0;
-    let biosAccum = 0;
     let tourTime = 0;
 
     function afterDraw(cb: () => void) {
@@ -1128,14 +1193,35 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       contactShadowMat.opacity = 0.72 * airScale;
 
       course.doorPivot.rotation.y = -s.doorOpenAmount * (Math.PI * 0.52);
-      // Animate enclosed building automatic sliding double doors
-      const bLeafW = COURSE.building.doorOpeningHalfWidth - 0.02;
-      const bSlide = s.buildingDoorOpenAmount * 0.9;
-      course.buildingDoorL.position.z = COURSE.building.doorZCenter - bLeafW * 0.5 - bSlide;
-      course.buildingDoorR.position.z = COURSE.building.doorZCenter + bLeafW * 0.5 + bSlide;
-      const bDoorOpenNow = s.buildingDoorOpenAmount > 0.45;
-      course.buildingDoorStatusMat.color.setHex(bDoorOpenNow ? 0x10b981 : 0xf59e0b);
-      course.buildingDoorStatusMat.emissive.setHex(bDoorOpenNow ? 0x059669 : 0xd97706);
+
+      // Step & sync living sídliště world (10 NPCs, 2 leashed dogs, 4 cars, 3 cats, 12 pigeons)
+      stepLivingWorld(livingWorld, s.x, s.z, dt);
+      livingVisuals.sync(livingWorld);
+
+      // Animate automatic sliding double doors independently for Panelák A + all 3 shops
+      for (let i = 0; i < course.buildingDoors.length; i++) {
+        const door = course.buildingDoors[i];
+        const b = door.def;
+        const doorZ = b.doorSide === 'south' ? b.zMax : b.zMin;
+        let shouldOpen = Math.hypot(s.x - b.doorXCenter, s.z - doorZ) < 3.1;
+        if (!shouldOpen) {
+          for (let n = 0; n < livingWorld.npcs.length; n++) {
+            const npc = livingWorld.npcs[n];
+            if (Math.hypot(npc.x - b.doorXCenter, npc.z - doorZ) < 2.2) {
+              shouldOpen = true;
+              break;
+            }
+          }
+        }
+        const targetOpen = shouldOpen ? 1 : 0;
+        door.openAmount += (targetOpen - door.openAmount) * (1 - Math.exp(-6.2 * dt));
+        const slide = door.openAmount * 0.9;
+        door.leafL.position.x = b.doorXCenter - door.leafW * 0.5 - slide;
+        door.leafR.position.x = b.doorXCenter + door.leafW * 0.5 + slide;
+        const openNow = door.openAmount > 0.45;
+        door.statusMat.color.setHex(openNow ? 0x10b981 : 0xf59e0b);
+        door.statusMat.emissive.setHex(openNow ? 0x059669 : 0xd97706);
+      }
 
       course.leverPivot.rotation.x = -0.55 + s.leverAngle * 1.1;
       course.dummyPivot.rotation.x = -s.dummyHitTilt;
@@ -1239,28 +1325,15 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         );
       }
 
-      // Adaptive DPR resolution scaling (protects frame rate on high-DPI / mobile GPUs)
-      if (!isSoftwareGl && dprAdjustCooldown <= 0) {
-        let goalDpr = currentDpr;
-        if (transitionEngine.avgFrameMs > 28 && currentDpr > 1.0) {
-          goalDpr = Math.max(1.0, Math.round((currentDpr - 0.25) * 4) / 4);
-        } else if (transitionEngine.avgFrameMs < 15.5 && currentDpr < maxDpr) {
-          goalDpr = Math.min(maxDpr, Math.round((currentDpr + 0.25) * 4) / 4);
-        }
-        if (goalDpr !== currentDpr) {
-          currentDpr = goalDpr;
-          renderer.setPixelRatio(currentDpr);
-          renderer.setSize(container?.clientWidth || width, container?.clientHeight || height, false);
-          dprAdjustCooldown = 1.5;
-        }
-      } else if (dprAdjustCooldown > 0) {
+      // Keep crisp locked low-res PS1 pixel density (adaptive upward DPR scaling disabled)
+      if (dprAdjustCooldown > 0) {
         dprAdjustCooldown -= camDt;
       }
 
-      // Budget-aware camera-motion blur: keep WebGL canvas unfiltered and use a cheap DOM vignette.
+      // Budget-aware angular-velocity motion blur (zero per-frame React re-renders or redundant DOM writes)
       const blurStrength = transResult.blurActive ? transResult.blurIntensity : 0;
       const tierScale = transResult.tier === 'Full' ? 1.0 : transResult.tier === 'HalfRes' ? 0.5 : 0.0;
-      const blurPx = isMobile || isSoftwareGl ? 0 : Math.min(1.4, Math.round(blurStrength * 3.2 * tierScale * 10) / 10);
+      const blurPx = isSoftwareGl ? 0 : Math.round(blurStrength * 9.0 * tierScale * 10) / 10;
       if (blurPx !== lastAppliedBlurPx) {
         lastAppliedBlurPx = blurPx;
         renderer.domElement.style.filter = blurPx > 0.05 ? `blur(${blurPx}px)` : '';
@@ -1337,6 +1410,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           'YXZ'
         );
         fpwCamera.updateMatrixWorld(true);
+        if (lastAppliedBlurPx !== 0) {
+          lastAppliedBlurPx = 0;
+          renderer.domElement.style.filter = '';
+        }
       }
 
       // Occlusion fade: force walls & ceiling 100% opaque while indoors in FPW
@@ -1461,8 +1538,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         particles.update(rawDt);
         syncVisuals(rawDt, rawDt);
       } else if (mode === 'paused') {
-        // Freeze pose/scene animation while keeping camera damping responsive.
-        syncVisuals(0, rawDt);
+        syncVisuals(0.016, rawDt);
       } else {
         const allowInput = mode === 'playing' && studioDrawerRef.current === 'none';
         const gp = gamepadPollerRef.current.pollBrowser();
@@ -1624,31 +1700,15 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         simRef.current.isIndoor && gameModeRef.current !== 'title' && studioDrawerRef.current === 'none'
           ? fpwCamera
           : camera;
-      renderer.render(scene, renderCamera);
+      ps1Pass.render(renderer, scene, renderCamera, now * 0.001);
 
-      biosAccum += rawDt;
-      if (biosAccum >= 0.12) {
-        biosAccum = 0;
-        if (biosHudRef.current) {
-          const yaw = ((currentIsoYaw * 180 / Math.PI) % 360 + 360) % 360;
-          biosHudRef.current.textContent = [
-            'JUP // MOTION BIOS',
-            `MODE  ${mode.toUpperCase().padEnd(7)} GPU ${isSoftwareGl ? 'SW' : 'WEBGL'}`,
-            `CAM   ${yaw.toFixed(1).padStart(5)} DEG  ${transitionEngine.transitioning ? 'SLERP' : 'HOLD '}`,
-            `BLUR  ${transitionEngine.tier.padEnd(6)} ${Math.round(transitionEngine.blurCurrent * 100).toString().padStart(2)}%`,
-            `FRAME ${transitionEngine.avgFrameMs.toFixed(1).padStart(5)} MS  DPR ${currentDpr.toFixed(2)}`,
-            '------------------------------',
-            'SYS  OK  //  LOCOMOTION ONLINE',
-          ].join('\n');
-        }
-      }
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     }
 
     syncVisuals(0.016, 0.016);
     onHudUpdateRef.current(buildHudSnapshot(simRef.current));
-    renderer.render(scene, camera);
+    ps1Pass.render(renderer, scene, camera, 0);
     if (isSoftwareGl) afterDraw(tick);
     else frameId = requestAnimationFrame(tick);
 
@@ -1674,6 +1734,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       releasePointerLockIfOwned();
       particles.dispose();
       factory.dispose();
+      livingVisuals.dispose();
       rig.geometries.forEach((g) => g.dispose());
       rig.materials.forEach((m) => m.dispose());
       course.disposables.geometries.forEach((g) => g.dispose());
@@ -1684,6 +1745,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       shadowTex.dispose();
       sphereGizmoGeo.dispose();
       sphereGizmoMat.dispose();
+      ps1Pass.dispose();
       envTex.dispose();
       renderer.dispose();
     };
@@ -1701,24 +1763,10 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const glyphs = getInputGlyphs(inputDevice, gamepadProfile);
 
   return (
-    <div className="fixed inset-0 h-[100dvh] w-screen overflow-hidden bg-[#141b24]">
+    <div className="fixed inset-0 h-screen w-screen overflow-hidden bg-black">
       <div ref={mountRef} className="h-full w-full touch-none" />
 
-      <pre
-        ref={biosHudRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute right-3 bottom-14 z-20 hidden whitespace-pre rounded-sm border border-white/15 bg-black/70 px-3 py-2 font-mono text-[9px] leading-[1.45] tracking-[0.08em] text-white/65 shadow-lg sm:block"
-      >
-        JUP // MOTION BIOS
-        MODE  BOOT     GPU WEBGL
-        CAM   000.0 DEG  HOLD
-        BLUR  FULL   00%
-        FRAME 016.6 MS  DPR 1.00
-        ------------------------------
-        SYS  OK  //  LOCOMOTION ONLINE
-      </pre>
-
-      {/* Lightweight directional vignette driven by angular velocity during Slerp camera snaps */}
+      {/* Zero-GC directional speed vignette driven by angular velocity during Slerp camera snaps */}
       <div
         ref={blurOverlayRef}
         aria-hidden="true"
@@ -1726,24 +1774,33 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         style={{
           opacity: 0,
           background:
-            'linear-gradient(90deg, rgba(11,15,20,0.42) 0%, rgba(11,15,20,0) 18%, rgba(11,15,20,0) 82%, rgba(11,15,20,0.42) 100%)',
+            'linear-gradient(90deg, rgba(0,0,0,0.44) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 82%, rgba(0,0,0,0.44) 100%)',
         }}
       />
 
       {contextLost && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 text-white">
-          <div className="hud-surface rounded-xl px-6 py-5 text-center">
-            <h2 className="text-lg font-semibold text-white">WebGL kontext byl přerušen</h2>
-            <p className="mt-1 text-sm text-white/75">Obnovte stránku pro znovunačtení 3D scény.</p>
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/95 text-[#f2f2ef]">
+          <div className="border border-[#f2f2ef] bg-black px-6 py-5 text-center font-mono">
+            <h2 className="text-base font-bold tracking-wider text-[#e24a38]">
+              [CHYBA: WEBGL KONTEXT PŘERUŠEN]
+            </h2>
+            <p className="mt-1 text-xs text-[#9a9a94]">
+              Obnovte stránku pro znovunačtení 3D scény.
+            </p>
           </div>
         </div>
       )}
 
-      {/* World-space clickable (E) interaction buttons projected above each station */}
+      {/* World-space clickable (E) interaction buttons styled as tactile beige/red keycaps */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-label="Interakční body ve scéně">
         {worldInteractables.map((item) => {
           const isNear = hud.nearestInteractable?.id === item.id;
           const isDone = hud.completedStationIds.includes(item.id);
+          const tag = isDone && !isNear
+            ? 'OK'
+            : inputDevice === 'touch'
+              ? 'TAP'
+              : glyphs.interactShort;
           return (
             <button
               key={item.id}
@@ -1755,29 +1812,25 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 e.currentTarget.blur();
                 handleInteractStation(item.id);
               }}
-              className={`absolute top-0 left-0 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium text-white whitespace-nowrap transition-colors ${
+              className={`absolute top-0 left-0 inline-flex items-center gap-1.5 border px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap transition-colors ${
                 isNear
-                  ? 'border-[#f59e0b] bg-black/80 shadow-lg'
-                  : 'border-white/20 bg-black/65 hover:border-[#f59e0b] hover:bg-black/80'
+                  ? 'border-[#f59e0b] bg-[#f59e0b] text-black font-bold'
+                  : isDone
+                    ? 'border-[#7ee787] bg-black/90 text-[#7ee787]'
+                    : 'border-[#f2f2ef] bg-black/90 text-[#f2f2ef] hover:border-[#f59e0b]'
               }`}
               style={{ opacity: 0 }}
             >
               <span
-                className={`inline-flex h-4 w-4 items-center justify-center rounded font-mono text-[10px] font-bold ${
+                className={`px-1 text-[10px] font-bold ${
                   isNear
-                    ? 'bg-[#f59e0b] text-black'
+                    ? 'keycap-red'
                     : isDone
-                      ? 'bg-emerald-500 text-black'
-                      : 'bg-white/20 text-white'
+                      ? 'bg-[#7ee787] text-black'
+                      : 'keycap'
                 }`}
               >
-                {isDone && !isNear ? (
-                  <Check className="h-3 w-3 stroke-[3]" />
-                ) : inputDevice === 'touch' ? (
-                  <Hand className="h-3 w-3" />
-                ) : (
-                  glyphs.interactShort
-                )}
+                {tag}
               </span>
               <span>{isNear ? item.actionLabel : item.label}</span>
             </button>
@@ -1785,119 +1838,113 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         })}
       </div>
 
-      {/* Top-Left Compact Gameplay Basic Info (White text on 65% Black bg, crisp amber accent rule) */}
+      {/* Top-Left DOS / Norton Commander Wireframe Telemetry HUD */}
       {showGameplayHud && (
-        <div className="pointer-events-none absolute top-4 left-4 z-20 flex flex-col gap-2">
-          <div className="hud-surface min-w-[266px] max-w-[316px] rounded-xl border-l-2 border-l-[#f59e0b] px-4 py-3 shadow-xl">
-            <div className="flex items-baseline justify-between gap-4">
-              <span className="font-display text-base font-bold tracking-tight text-white">
-                {buildMode ? 'Stavba gridu' : STATE_LABELS[hud.activeState] ?? hud.activeState}
+        <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col gap-1.5">
+          <div className="relative min-w-[266px] max-w-[320px] border border-[#f2f2ef] bg-black/92 font-mono text-[11px] leading-snug text-[#f2f2ef]">
+            {/* Inline timer on top white rule */}
+            <span className="absolute -top-[9px] right-2.5 bg-black px-1.5 text-[11px] font-bold text-white tabular-nums">
+              {formatTime(hud.courseTimer)}
+            </span>
+
+            {/* Header state row */}
+            <div className="flex items-center justify-between gap-2 border-b border-[#f2f2ef] px-2.5 pb-1.5 pt-2">
+              <span className="bg-[#f59e0b] px-1.5 py-0.5 font-bold text-black">
+                [{buildMode ? 'stavba.exe' : `${(STATE_LABELS[hud.activeState] ?? hud.activeState).toLowerCase()}.exe`}]
               </span>
-              <span className="font-mono text-[11px] font-medium text-[#7dd3fc] tabular-nums">
+              <span className="truncate text-[10px] text-[#f2f2ef] tabular-nums">
                 {buildMode && hoverCell
                   ? `X:${hoverCell.x.toFixed(0)} Z:${hoverCell.z.toFixed(0)}`
                   : activeClipMeta
                     ? activeClipMeta.name
-                    : '—'}
+                    : '--STAV->'}
               </span>
             </div>
 
-            <div className="mt-2.5 grid grid-cols-3 gap-x-3 text-xs font-mono tabular-nums">
-              <div>
-                <div className="text-[9px] font-semibold tracking-wider text-white/50 uppercase">Rychlost</div>
-                <div className="text-sm font-semibold text-white">{hud.worldSpeedMs.toFixed(1)} m/s</div>
+            {/* Segmented block meters + numeric readouts */}
+            <div className="space-y-1.5 border-b border-[#f2f2ef] px-2.5 py-2 tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#f2f2ef]">Úkoly:</span>
+                <div className="flex items-center gap-1.5">
+                  <SegmentedBar value={hud.completedCount} max={hud.totalStations} segments={12} tone="amber" heightClass="h-[11px]" />
+                  <span className="text-[10px] text-white">{hud.completedCount}/{hud.totalStations}</span>
+                </div>
               </div>
-              <div>
-                <div className="text-[9px] font-semibold tracking-wider text-white/50 uppercase">Size</div>
-                <div className="text-sm font-semibold text-white">{orthoSizeDisplay.toFixed(1)}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#f2f2ef]">Tah:</span>
+                <div className="flex items-center gap-1.5">
+                  <SegmentedBar value={hud.worldSpeedMs} max={6.5} segments={12} tone="white" heightClass="h-[11px]" />
+                  <span className="text-[10px] text-white">{hud.worldSpeedMs.toFixed(1)}</span>
+                </div>
               </div>
-              <div>
-                <div className="text-[9px] font-semibold tracking-wider text-white/50 uppercase">Výška</div>
-                <div className="text-sm font-semibold text-white">{hud.elevation.toFixed(2)}m</div>
+              <div className="grid grid-cols-3 gap-x-2 border-t border-dashed border-[#5c5c57] pt-1.5 text-[10px]">
+                <div>
+                  <span className="text-[#9a9a94]">ZEM: </span>
+                  <span className={hud.isGrounded ? 'font-bold text-[#7ee787]' : 'font-bold text-[#f59e0b]'}>
+                    {hud.isGrounded ? 'ANO' : 'NE'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[#9a9a94]">Y: </span>
+                  <span className="text-white">{hud.elevation.toFixed(2)}m</span>
+                </div>
+                <div>
+                  <span className="text-[#9a9a94]">SZ: </span>
+                  <span className="text-white">{orthoSizeDisplay.toFixed(1)}</span>
+                </div>
               </div>
             </div>
 
-            <div className="mt-2.5 flex items-center gap-2 border-t border-white/15 pt-2 text-[11px] text-white/85">
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 rounded-full ${
-                  hud.isGrounded ? 'bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.9)]' : 'bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]'
-                }`}
-              />
-              <span className={hud.isGrounded ? 'font-semibold text-emerald-300' : 'font-semibold text-amber-300'}>
-                {hud.isGrounded ? 'Na zemi' : 'Ve vzduchu'}
+            {/* Bottom DOS path line */}
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1 text-[10px] text-white">
+              <span className="truncate">
+                {hud.isIndoor
+                  ? 'C:\\RIG\\FPW_INTERIER'
+                  : `C:\\RIG\\${hud.surfaceName.toUpperCase().replace(/\s+/g, '_')}`}
               </span>
-              <span aria-hidden="true" className="text-white/30">·</span>
-              <span className="truncate">{hud.surfaceName}</span>
-              <span aria-hidden="true" className="text-white/30">·</span>
-              <span className="whitespace-nowrap font-mono text-white/75">
-                {ISO_PROJECTIONS[cameraSettings.isoProjection].elevationDeg.toFixed(1)}°
+              <span className="shrink-0 text-[#9a9a94] tabular-nums">
+                {placedBuildings.length > 0
+                  ? `OBJ:${placedBuildings.length}`
+                  : `${ISO_PROJECTIONS[cameraSettings.isoProjection].elevationDeg.toFixed(0)}°`}
               </span>
-            </div>
-
-            <div className="mt-2 flex items-center justify-between gap-3 text-[11px] text-white/80">
-              <span>
-                Úkoly{' '}
-                <strong className="font-mono font-semibold text-[#fbbf24] tabular-nums">
-                  {hud.completedCount}/{hud.totalStations}
-                </strong>
-                {placedBuildings.length > 0 && (
-                  <>
-                    {' '}· Objekty{' '}
-                    <strong className="font-mono font-semibold text-[#7dd3fc] tabular-nums">
-                      {placedBuildings.length}
-                    </strong>
-                  </>
-                )}
-              </span>
-              <span className="font-mono tabular-nums text-white/70">{formatTime(hud.courseTimer)}</span>
-            </div>
-            <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/15">
-              <div
-                className="h-full origin-left bg-[#f59e0b] transition-transform duration-200"
-                style={{
-                  transform: `scaleX(${hud.totalStations > 0 ? hud.completedCount / hud.totalStations : 0})`,
-                }}
-              />
             </div>
           </div>
 
           {hud.lastEventTag && (
-            <div className="hud-surface inline-flex w-fit items-center gap-2 rounded-lg border-l-2 border-l-[#38bdf8] px-3 py-1.5 text-xs shadow-md">
-              <span className="font-mono text-[10px] tracking-wider text-white/55 uppercase">Event</span>
-              <span className="font-mono font-medium text-white">{hud.lastEventTag}</span>
+            <div className="inline-flex w-fit items-center gap-1.5 border border-[#f2f2ef] bg-black/92 px-2.5 py-0.5 font-mono text-[10px]">
+              <span className="text-[#9a9a94]">EVT:</span>
+              <span className="font-bold text-[#f59e0b]">{hud.lastEventTag}</span>
             </div>
           )}
 
           {toastMsg && (
-            <div className="hud-surface inline-flex w-fit items-center gap-2 rounded-lg border border-[#f59e0b]/70 px-3 py-1.5 text-xs font-medium text-[#fbbf24] shadow-md">
-              {toastMsg}
+            <div className="inline-flex w-fit items-center gap-1.5 border border-[#f59e0b] bg-black/92 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#f59e0b]">
+              [{toastMsg}]
             </div>
           )}
         </div>
       )}
 
-      {/* Subtle First-Person center crosshair while indoors */}
+      {/* Minimal First-Person crosshair while indoors */}
       {showGameplayHud && hud.isIndoor && !buildMode && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center" aria-hidden="true">
-          <div className="h-2 w-2 rounded-full border border-white/90 bg-[#f59e0b]/85 shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
+          <span className="font-mono text-base font-bold text-[#f59e0b] select-none">+</span>
         </div>
       )}
 
-      {/* Non-editable 90° Isometric Camera Rotator (or FPW badge when indoors) */}
+      {/* Top-right Mechanical Keycap Camera Rotator (or FPW badge when indoors) */}
       {showGameplayHud && (
-        <div className="pointer-events-none absolute top-[62px] right-4 z-20 flex flex-col items-end gap-1.5">
+        <div className="pointer-events-none absolute top-[56px] right-3 z-20 flex flex-col items-end gap-1.5">
           {hud.isIndoor ? (
             <div
-              className="hud-surface pointer-events-auto flex items-center gap-2 rounded-lg border border-[#f59e0b]/65 px-3 py-2 text-xs font-semibold text-white shadow-lg"
+              className="pointer-events-auto flex items-center gap-2 border border-[#f2f2ef] bg-black/92 px-2.5 py-1.5 font-mono text-[11px] font-bold text-white"
               aria-label="Pohled z první osoby aktivní"
             >
-              <span className="font-mono text-[11px] font-bold tracking-wider text-[#fbbf24]">FPW</span>
-              <span className="text-white/35">·</span>
-              <span className="text-[11px] text-white/85">Interiér</span>
+              <span className="bg-[#f59e0b] px-1.5 py-0.5 text-black">[FPW]</span>
+              <span>INTERIÉR</span>
             </div>
           ) : (
-            <div className="pointer-events-auto flex items-center gap-1.5">
+            <div className="pointer-events-auto flex items-center gap-1 rounded-none border border-black bg-[#171715] p-1">
               <button
                 type="button"
                 tabIndex={-1}
@@ -1907,54 +1954,54 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                 }}
                 title="Zaměřit zpět na postavu (Home)"
                 aria-label="Zaměřit zpět na postavu"
-                className="hud-surface inline-flex h-10 w-10 items-center justify-center rounded-lg text-white/90 shadow-lg transition-colors hover:bg-black/80 hover:text-white"
+                className="keycap h-8 px-2 text-[10px]"
               >
-                <Home className="h-4 w-4" />
+                HOME
+              </button>
+
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setIsoAngleIndex((prev) => wrapIsoAngleIndex(prev - 1));
+                }}
+                title="Otočit kameru o 90° vlevo (Z)"
+                aria-label="Otočit kameru o 90° vlevo"
+                className="keycap h-8 w-8 text-xs"
+              >
+                &lt;
               </button>
 
               <div
-                className="hud-surface flex items-center gap-0.5 rounded-lg p-1 shadow-lg"
+                className="flex h-8 min-w-[74px] flex-col items-center justify-center border border-[#5c5c57] bg-black px-1.5 leading-none select-none"
                 aria-label="Izometrická kamera — otočení o 90°"
               >
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    setIsoAngleIndex((prev) => wrapIsoAngleIndex(prev - 1));
-                  }}
-                  title="Otočit kameru o 90° vlevo (Z)"
-                  aria-label="Otočit kameru o 90° vlevo"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/15 hover:text-white"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                </button>
-                <div className="flex min-w-[74px] flex-col items-center justify-center px-1 leading-tight select-none">
-                  <span className="font-mono text-xs font-semibold text-white tabular-nums">
-                    {ISOMETRIC_ANGLES[isoAngleIndex].label} {ISOMETRIC_ANGLES[isoAngleIndex].compass}
-                  </span>
-                  <span className="text-[10px] text-white/55">ISO Z/X</span>
-                </div>
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    setIsoAngleIndex((prev) => wrapIsoAngleIndex(prev + 1));
-                  }}
-                  title="Otočit kameru o 90° vpravo (X)"
-                  aria-label="Otočit kameru o 90° vpravo"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-white/90 transition-colors hover:bg-white/15 hover:text-white"
-                >
-                  <RotateCw className="h-4 w-4" />
-                </button>
+                <span className="text-[11px] font-bold text-white tabular-nums">
+                  {ISOMETRIC_ANGLES[isoAngleIndex].label} {ISOMETRIC_ANGLES[isoAngleIndex].compass}
+                </span>
+                <span className="mt-0.5 text-[8px] text-[#f59e0b]">ISO Z/X</span>
               </div>
+
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  setIsoAngleIndex((prev) => wrapIsoAngleIndex(prev + 1));
+                }}
+                title="Otočit kameru o 90° vpravo (X)"
+                aria-label="Otočit kameru o 90° vpravo"
+                className="keycap h-8 w-8 text-xs"
+              >
+                &gt;
+              </button>
             </div>
           )}
 
-          {/* Compact Factory Build Palette shown only when Build Mode is active */}
+          {/* Tactile Keycap Build Palette */}
           {buildMode && (
-            <div className="hud-surface pointer-events-auto flex flex-wrap items-center gap-1 rounded-lg p-1 shadow-lg">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1 border border-black bg-[#171715] p-1 font-mono text-[10px]">
               {BUILD_ITEMS.map((item) => (
                 <button
                   key={item.id}
@@ -1964,16 +2011,13 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                     e.currentTarget.blur();
                     setBuildItem(item.id);
                   }}
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                    buildItem === item.id
-                      ? 'bg-[#f59e0b] text-black font-semibold'
-                      : 'text-white/85 hover:bg-white/15 hover:text-white'
+                  className={`h-8 px-2 whitespace-nowrap ${
+                    buildItem === item.id ? 'keycap-amber' : 'keycap'
                   }`}
                 >
                   {item.shortLabel}
                 </button>
               ))}
-              <div className="mx-0.5 h-5 w-px bg-white/20" />
               <button
                 type="button"
                 tabIndex={-1}
@@ -1982,10 +2026,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                   setBuildRotation((prev) => wrapIsoAngleIndex(prev + 1));
                 }}
                 title="Otočit náhled o 90° (R)"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1.5 font-mono text-[11px] font-medium text-white hover:bg-white/15"
+                className="keycap h-8 px-2"
               >
-                <RotateCw className="h-3 w-3" />
-                {buildRotation * 90}°
+                R:{buildRotation * 90}°
               </button>
               {placedBuildings.length > 0 && (
                 <button
@@ -1996,9 +2039,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
                     setPlacedBuildings([]);
                   }}
                   title="Vymazat postavené objekty"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md text-white/75 hover:bg-red-500/30 hover:text-red-200"
+                  className="keycap-red h-8 px-2"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  DEL
                 </button>
               )}
             </div>
@@ -2006,9 +2049,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         </div>
       )}
 
-      {/* Contextual Center-Top Prompt when standing near a station */}
+      {/* Contextual Center-Top Prompt */}
       {showGameplayHud && !buildMode && hud.nearestInteractable && (
-        <div className="pointer-events-none absolute top-4 left-1/2 z-20 -translate-x-1/2">
+        <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2">
           <button
             type="button"
             tabIndex={-1}
@@ -2016,19 +2059,21 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
               e.currentTarget.blur();
               handleInteractStation(hud.nearestInteractable!.id);
             }}
-            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-lg border border-[#f59e0b] bg-black/75 px-4 py-2 text-xs font-medium text-white shadow-lg transition-colors hover:bg-black/90"
+            className="pointer-events-auto inline-flex items-center gap-2 border border-[#f2f2ef] bg-black/94 px-3 py-1.5 font-mono text-xs text-white transition-colors hover:border-[#f59e0b]"
           >
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-[#f59e0b] font-mono text-[11px] font-bold text-black">
-              {inputDevice === 'touch' ? <Hand className="h-3 w-3" /> : glyphs.interactShort}
+            <span className="keycap-red px-2 py-0.5 text-[11px]">
+              {inputDevice === 'touch' ? 'TAP' : glyphs.interactShort}
             </span>
-            <span className="whitespace-nowrap">{hud.nearestInteractable.actionLabel}</span>
-            <span className="text-white/40">·</span>
-            <span className="text-white/80 whitespace-nowrap">{hud.nearestInteractable.label}</span>
+            <span className="font-bold text-[#f59e0b] whitespace-nowrap">
+              {hud.nearestInteractable.actionLabel}
+            </span>
+            <span className="text-[#5c5c57]">|</span>
+            <span className="text-[#f2f2ef] whitespace-nowrap">{hud.nearestInteractable.label}</span>
           </button>
         </div>
       )}
 
-      {/* Multi-Touch Virtual Joystick & Action Buttons (auto-shown only when active device is Touch) */}
+      {/* Multi-Touch Virtual Joystick & Retro Mechanical Numpad Action Buttons */}
       <TouchControls
         touchInputRef={touchInputRef}
         visible={showGameplayHud && inputDevice === 'touch'}
@@ -2037,18 +2082,18 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         hasNearInteractable={Boolean(hud.nearestInteractable)}
       />
 
-      {/* Minimal Read-Only Control Hint Strip (dynamically matches active KBM / Gamepad / Touch device and ISO / FPW view) */}
+      {/* Minimal Bottom Hint Strip */}
       {showGameplayHud && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 flex w-[min(1080px,95vw)] -translate-x-1/2 flex-col items-center">
-          <div className="hud-surface rounded-md px-3.5 py-1.5 text-center text-[11px] font-medium text-white shadow-md">
+        <div className="pointer-events-none absolute bottom-2.5 left-1/2 z-20 flex w-[min(1080px,96vw)] -translate-x-1/2 flex-col items-center">
+          <div className="border border-[#f2f2ef] bg-black/92 px-3 py-1 text-center font-mono text-[10px] tracking-wide text-[#f2f2ef]">
             {buildMode
               ? glyphs.hintBuild
               : hud.isIndoor
                 ? inputDevice === 'gamepad'
-                  ? 'FPW interiér · LS pohyb · RS rozhlížení · R3 vyrovnat pohled · Vycházka dveřmi = ISO kamera'
+                  ? 'FPW · LS pohyb · RS rozhlížení · R3 vyrovnat · Dveře ven = ISO'
                   : inputDevice === 'touch'
-                    ? 'FPW interiér · Joystick pohyb · Táhnutí prstem rozhlížení · Vycházka dveřmi = ISO kamera'
-                    : 'FPW interiér · WASD pohyb · Myš (klik / táhnutí) rozhlížení · Z/X otočit · C podřep · Vycházka dveřmi = ISO kamera'
+                    ? 'FPW · Joystick pohyb · Táhnutí rozhlížení · Dveře ven = ISO'
+                    : 'FPW · WASD pohyb · Myš (klik/táhnutí) rozhlížení · Z/X otočit · C podřep · Dveře ven = ISO'
                 : glyphs.hintGameplay}
           </div>
         </div>

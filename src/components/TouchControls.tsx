@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Hand, Shield, Swords } from 'lucide-react';
 import {
   applyRadialDeadzone,
   triggerTouchHaptic,
@@ -88,7 +87,11 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       x: rect.left + rect.width * 0.5,
       y: rect.top + rect.height * 0.5,
     };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore if pointer is no longer capturable
+    }
     setStickActive(true);
     triggerTouchHaptic(8);
     updateStickFromClient(e.clientX, e.clientY);
@@ -119,7 +122,11 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   const handleBlockDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     e.preventDefault();
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // ignore if pointer is no longer capturable
+    }
     touchInputRef.current.blockHeld = true;
     setBlocking(true);
     triggerTouchHaptic(8);
@@ -138,9 +145,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       data-testid="touch-controls"
       aria-label="Dotykové ovládání"
     >
-      {/* Left Floating Analog Virtual Joystick */}
+      {/* Left Floating Retro Mechanical Pad */}
       <div
-        className="pointer-events-auto absolute bottom-12 left-5 flex flex-col items-center gap-1.5 touch-none sm:bottom-14 sm:left-7"
+        className="pointer-events-auto absolute bottom-12 left-4 flex flex-col items-center gap-1 touch-none sm:bottom-14 sm:left-6"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
         <div
@@ -149,55 +156,48 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
           onPointerMove={handleStickMove}
           onPointerUp={handleStickUp}
           onPointerCancel={handleStickUp}
-          className={`hud-surface relative flex h-32 w-32 items-center justify-center rounded-full border-2 shadow-xl transition-colors ${
+          className={`relative flex h-32 w-32 items-center justify-center border-2 bg-black/88 transition-colors ${
             sprinting
-              ? 'border-[#f59e0b]'
+              ? 'border-[#e24a38]'
               : stickActive
-                ? 'border-white/55'
-                : 'border-white/25'
+                ? 'border-[#f59e0b]'
+                : 'border-[#f2f2ef]'
           }`}
         >
-          {/* Crosshair guide ticks */}
-          <span className="pointer-events-none absolute top-2.5 h-2 w-0.5 rounded-full bg-white/25" />
-          <span className="pointer-events-none absolute bottom-2.5 h-2 w-0.5 rounded-full bg-white/25" />
-          <span className="pointer-events-none absolute left-2.5 h-0.5 w-2 rounded-full bg-white/25" />
-          <span className="pointer-events-none absolute right-2.5 h-0.5 w-2 rounded-full bg-white/25" />
+          <span className="pointer-events-none absolute top-1 font-mono text-[10px] text-[#9a9a94]">↑</span>
+          <span className="pointer-events-none absolute bottom-1 font-mono text-[10px] text-[#9a9a94]">↓</span>
+          <span className="pointer-events-none absolute left-1.5 font-mono text-[10px] text-[#9a9a94]">←</span>
+          <span className="pointer-events-none absolute right-1.5 font-mono text-[10px] text-[#9a9a94]">→</span>
 
-          {/* Analog Thumb */}
+          {/* Tactile Sculpted Keycap Thumb */}
           <div
             ref={stickThumbRef}
-            className={`pointer-events-none flex h-14 w-14 items-center justify-center rounded-full border-2 shadow-lg transition-colors ${
-              sprinting
-                ? 'border-white bg-[#f59e0b] text-black'
-                : stickActive
-                  ? 'border-[#fbbf24] bg-white/30 text-white'
-                  : 'border-white/40 bg-white/15 text-white/80'
+            className={`pointer-events-none flex h-14 w-14 flex-col items-center justify-center font-mono text-[10px] tracking-wider uppercase ${
+              sprinting ? 'keycap-red' : stickActive ? 'keycap-amber' : 'keycap'
             }`}
           >
-            <span className="font-mono text-[10px] font-bold tracking-wider uppercase">
-              {sprinting ? 'Běh' : buildMode ? 'Posun' : 'Pohyb'}
-            </span>
+            <span className="leading-none">{sprinting ? 'RUN' : buildMode ? 'PAN' : '5'}</span>
+            <span className="mt-0.5 text-[8px] opacity-80">{sprinting ? 'Běh' : buildMode ? 'Posun' : 'Pohyb'}</span>
           </div>
         </div>
       </div>
 
-      {/* Right Ergonomic Action Buttons (hidden in Build Mode so user taps canvas freely) */}
+      {/* Right Retro Beige + Coral-Red Mechanical Numpad Cluster */}
       {!buildMode && (
         <div
-          className="pointer-events-auto absolute right-5 bottom-12 grid grid-cols-3 grid-rows-2 items-center gap-2.5 touch-none sm:right-7 sm:bottom-14"
+          className="pointer-events-auto absolute right-4 bottom-12 grid grid-cols-3 gap-1 border-2 border-black bg-[#171715] p-1 touch-none sm:right-6 sm:bottom-14"
           style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
         >
-          {/* Row 1: Crouch | Block | Interact */}
           <button
             type="button"
             onPointerDown={(e) => fireEdge('crouchToggle', e)}
             aria-label="Podřep"
-            className={`hud-surface flex h-13 w-13 flex-col items-center justify-center rounded-full border text-white shadow-lg active:scale-95 ${
-              isCrouching ? 'border-[#f59e0b] bg-[#f59e0b]/85 text-black' : 'border-white/25'
+            className={`flex h-14 w-14 flex-col items-start justify-between p-1.5 font-mono text-left ${
+              isCrouching ? 'keycap-amber' : 'keycap'
             }`}
           >
-            <ArrowDown className="h-4 w-4" />
-            <span className="font-mono text-[9px] font-semibold">Podřep</span>
+            <span className="text-[11px] leading-none">C</span>
+            <span className="text-[9px] leading-none tracking-tight">PODŘEP</span>
           </button>
 
           <button
@@ -206,49 +206,45 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             onPointerUp={handleBlockUp}
             onPointerCancel={handleBlockUp}
             aria-label="Kryt"
-            className={`hud-surface flex h-13 w-13 flex-col items-center justify-center rounded-full border text-white shadow-lg active:scale-95 ${
-              blocking ? 'border-[#38bdf8] bg-[#38bdf8]/80 text-black' : 'border-white/25'
+            className={`flex h-14 w-14 flex-col items-start justify-between p-1.5 font-mono text-left ${
+              blocking ? 'keycap-amber' : 'keycap'
             }`}
           >
-            <Shield className="h-4 w-4" />
-            <span className="font-mono text-[9px] font-semibold">Kryt</span>
+            <span className="text-[11px] leading-none">K</span>
+            <span className="text-[9px] leading-none tracking-tight">KRYT</span>
           </button>
 
           <button
             type="button"
             onPointerDown={(e) => fireEdge('interactPressed', e)}
             aria-label="Interakce"
-            className={`hud-surface flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 shadow-lg active:scale-95 ${
-              hasNearInteractable
-                ? 'border-white bg-[#f59e0b] text-black'
-                : 'border-white/30 text-white'
+            className={`flex h-14 w-14 flex-col items-start justify-between p-1.5 font-mono text-left ${
+              hasNearInteractable ? 'keycap-red' : 'keycap'
             }`}
           >
-            <Hand className="h-4 w-4" />
-            <span className="font-mono text-[9px] font-bold">Použít</span>
+            <span className="text-[11px] leading-none">E</span>
+            <span className="text-[9px] leading-none tracking-tight">POUŽÍT</span>
           </button>
-
-          {/* Row 2: spacer | Attack | Jump */}
-          <div className="pointer-events-none" />
 
           <button
             type="button"
             onPointerDown={(e) => fireEdge('attackPressed', e)}
             aria-label="Úder"
-            className="hud-surface flex h-14 w-14 flex-col items-center justify-center rounded-full border-2 border-white/35 text-white shadow-lg active:scale-95 active:border-[#f59e0b] active:bg-[#f59e0b]/80 active:text-black"
+            className="keycap col-span-1 flex h-16 w-14 flex-col items-start justify-between p-1.5 font-mono text-left"
           >
-            <Swords className="h-4 w-4" />
-            <span className="font-mono text-[9px] font-bold">Úder</span>
+            <span className="text-[11px] leading-none">F</span>
+            <span className="text-[9px] leading-none tracking-tight">ÚDER</span>
           </button>
 
+          {/* Tall coral-red ENTER-style SKOK keycap */}
           <button
             type="button"
             onPointerDown={(e) => fireEdge('jumpPressed', e)}
             aria-label="Skok"
-            className="flex h-16 w-16 flex-col items-center justify-center rounded-full border-2 border-[#fbbf24] bg-[#f59e0b]/90 text-black shadow-xl active:scale-95 active:bg-[#fbbf24]"
+            className="keycap-red col-span-2 flex h-16 w-full flex-col items-center justify-center font-mono"
           >
-            <ArrowUp className="h-5 w-5 stroke-[2.5]" />
-            <span className="font-mono text-[10px] font-extrabold">Skok</span>
+            <span className="text-xs leading-none tracking-widest">SKOK</span>
+            <span className="mt-1 text-[9px] leading-none opacity-85">SPACE / ENTER</span>
           </button>
         </div>
       )}
