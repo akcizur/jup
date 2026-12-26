@@ -205,6 +205,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const panOffsetRef = useRef<GridCell>({ x: 0, z: 0 });
   const targetPanOffsetRef = useRef<GridCell>({ x: 0, z: 0 });
   const blurOverlayRef = useRef<HTMLDivElement | null>(null);
+  const biosHudRef = useRef<HTMLPreElement | null>(null);
   const lastBlurTierRef = useRef<MotionBlurQuality>('Full');
   const gameModeRef = useRef<GameMode>(gameMode);
   const playModeRef = useRef<PlayMode>(playMode);
@@ -426,11 +427,12 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       }
     })();
 
+    const isMobile = window.matchMedia('(max-width: 760px), (pointer: coarse)').matches;
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
+      antialias: !isSoftwareGl && !isMobile,
       powerPreference: 'high-performance',
     });
-    const maxDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, window.innerWidth < 900 ? 1.5 : 2);
+    const maxDpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobile ? 1.15 : window.innerWidth < 1100 ? 1.5 : 2);
     let currentDpr = maxDpr;
     let dprAdjustCooldown = 0;
 
@@ -438,7 +440,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.setPixelRatio(currentDpr);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && !isMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const width = container.clientWidth || window.innerWidth || 1280;
@@ -472,7 +474,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let currentElevation = ISO_PROJECTIONS[cameraSettingsRef.current.isoProjection].elevationRad;
     let currentIsoYaw = getIsometricYawRadians(isoAngleIndexRef.current);
     let lastSnappedIndex = isoAngleIndexRef.current;
-    let lastAppliedBlurPx = -1;
+    let lastAppliedBlurPx = 0;
     let lastEdgeOpacity = '';
     let lastPromptsHidden = false;
     const promptCache = new Map<string, { sx: number; sy: number; near: boolean; visible: boolean }>();
@@ -545,7 +547,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
 
     const keyLight = new THREE.DirectionalLight(0xffdfb0, 2.25);
     keyLight.position.set(8, 15, 9);
-    keyLight.castShadow = !isSoftwareGl;
+    keyLight.castShadow = !isSoftwareGl && !isMobile;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 2;
     keyLight.shadow.camera.far = 42;
@@ -1037,6 +1039,7 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let disposed = false;
     let lastTime = performance.now();
     let hudAccum = 0;
+    let biosAccum = 0;
     let tourTime = 0;
 
     function afterDraw(cb: () => void) {
@@ -1254,14 +1257,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         dprAdjustCooldown -= camDt;
       }
 
-      // Budget-aware angular-velocity motion blur (zero per-frame React re-renders or redundant DOM writes)
+      // Budget-aware camera-motion blur: keep WebGL canvas unfiltered and use a cheap DOM vignette.
       const blurStrength = transResult.blurActive ? transResult.blurIntensity : 0;
       const tierScale = transResult.tier === 'Full' ? 1.0 : transResult.tier === 'HalfRes' ? 0.5 : 0.0;
-      const blurPx = isSoftwareGl ? 0 : Math.round(blurStrength * 9.0 * tierScale * 10) / 10;
-      if (blurPx !== lastAppliedBlurPx) {
-        lastAppliedBlurPx = blurPx;
-        renderer.domElement.style.filter = blurPx > 0.05 ? `blur(${blurPx}px)` : '';
-      }
       if (blurOverlayRef.current) {
         const edgeOpacity = transResult.blurActive ? Math.min(0.65, blurStrength * 1.45 * tierScale).toFixed(2) : '0';
         if (edgeOpacity !== lastEdgeOpacity) {
@@ -1334,10 +1332,6 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           'YXZ'
         );
         fpwCamera.updateMatrixWorld(true);
-        if (lastAppliedBlurPx !== 0) {
-          lastAppliedBlurPx = 0;
-          renderer.domElement.style.filter = '';
-        }
       }
 
       // Occlusion fade: force walls & ceiling 100% opaque while indoors in FPW
@@ -1626,6 +1620,22 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           : camera;
       renderer.render(scene, renderCamera);
 
+      biosAccum += rawDt;
+      if (biosAccum >= 0.12) {
+        biosAccum = 0;
+        if (biosHudRef.current) {
+          const yaw = ((currentIsoYaw * 180 / Math.PI) % 360 + 360) % 360;
+          biosHudRef.current.textContent = [
+            'JUP // MOTION BIOS',
+            `MODE  ${mode.toUpperCase().padEnd(7)} GPU ${isSoftwareGl ? 'SW' : 'WEBGL'}`,
+            `CAM   ${yaw.toFixed(1).padStart(5)} DEG  ${transitionEngine.transitioning ? 'SLERP' : 'HOLD '}`,
+            `BLUR  ${transitionEngine.tier.padEnd(6)} ${Math.round(transitionEngine.blurCurrent * 100).toString().padStart(2)}%`,
+            `FRAME ${transitionEngine.avgFrameMs.toFixed(1).padStart(5)} MS  DPR ${currentDpr.toFixed(2)}`,
+            '------------------------------',
+            'SYS  OK  //  LOCOMOTION ONLINE',
+          ].join('\n');
+        }
+      }
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     }
@@ -1685,10 +1695,24 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
   const glyphs = getInputGlyphs(inputDevice, gamepadProfile);
 
   return (
-    <div className="fixed inset-0 h-screen w-screen overflow-hidden bg-[#141b24]">
+    <div className="fixed inset-0 h-[100dvh] w-screen overflow-hidden bg-[#141b24]">
       <div ref={mountRef} className="h-full w-full touch-none" />
 
-      {/* Zero-GC directional speed vignette driven by angular velocity during Slerp camera snaps */}
+      <pre
+        ref={biosHudRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 bottom-14 z-20 hidden whitespace-pre rounded-sm border border-white/15 bg-black/70 px-3 py-2 font-mono text-[9px] leading-[1.45] tracking-[0.08em] text-white/65 shadow-lg sm:block"
+      >
+        JUP // MOTION BIOS
+        MODE  BOOT     GPU WEBGL
+        CAM   000.0 DEG  HOLD
+        BLUR  FULL   00%
+        FRAME 016.6 MS  DPR 1.00
+        ------------------------------
+        SYS  OK  //  LOCOMOTION ONLINE
+      </pre>
+
+      {/* Lightweight directional vignette driven by angular velocity during Slerp camera snaps */}
       <div
         ref={blurOverlayRef}
         aria-hidden="true"
