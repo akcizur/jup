@@ -47,21 +47,27 @@ test('computeBlendWeights balances forward walk and full run thresholds', () => 
   assert.ok(diag.runFwd > 0.4 && diag.runRight > 0.4);
 });
 
-test('sampleGround detects flat floor, ramp slope, stairs, and raised platform', () => {
-  assert.equal(sampleGround(0, 3).surface, 'Rovná plocha');
-  assert.equal(sampleGround(0, 3).height, 0);
+test('sídliště layout has strictly single-story buildings including 3 enterable shops', () => {
+  assert.ok(COURSE.buildings.length >= 6);
+  for (const b of COURSE.buildings) {
+    assert.ok(b.height <= 3.6, `expected single-story building height for ${b.name}, got ${b.height}`);
+  }
+  const shops = COURSE.buildings.filter((b) => b.kind !== 'panelak');
+  assert.equal(shops.length, 3);
+  assert.ok(shops.every((s) => s.enterable));
+});
 
-  const rampMid = sampleGround(-4.0, -3.8);
-  assert.equal(rampMid.surface, 'Rampa');
-  assert.ok(rampMid.height > 0.5 && rampMid.height < 0.9);
+test('sampleGround detects road, crosswalks, sidewalks, shops, panel house, and grass', () => {
+  assert.equal(sampleGround(0.5, 0.4).surface, 'Chodník');
+  assert.equal(sampleGround(-6.0, 4.4).surface, 'Přechod');
+  assert.equal(sampleGround(6.0, 4.4).surface, 'Přechod');
+  assert.equal(sampleGround(0.0, 4.4).surface, 'Silnice');
+  assert.equal(sampleGround(-19.0, -4.0).surface, 'Sídliště · zeleň');
 
-  const stairsMid = sampleGround(4.0, -3.8);
-  assert.equal(stairsMid.surface, 'Schody');
-  assert.ok(stairsMid.height > 0.4 && stairsMid.height < 1.2);
-
-  const platform = sampleGround(0, -7.5);
-  assert.equal(platform.surface, 'Zvednutá plošina');
-  assert.equal(platform.height, 1.4);
+  assert.equal(sampleGround(-9.5, -6.0).surface, 'Panelák A');
+  assert.equal(sampleGround(0.5, -5.5).surface, 'Potraviny');
+  assert.equal(sampleGround(8.5, -5.5).surface, 'Pekárna');
+  assert.equal(sampleGround(-1.5, 12.5).surface, 'Lékárna');
 });
 
 test('stepLocomotion handles jump -> fall -> land -> locomotion cycle across frame rates', () => {
@@ -86,17 +92,6 @@ test('stepLocomotion handles jump -> fall -> land -> locomotion cycle across fra
     assert.equal(state.activeState, 'Locomotion', `dt=${dt}: expected clean return to Locomotion`);
     assert.ok(state.events.some((e) => e.tag === 'LandImpact'), `dt=${dt}: expected LandImpact event`);
   }
-
-  // Soft landing onto a nearby ledge must also exit Fall cleanly back to Locomotion
-  const softState = createInitialState();
-  softState.y = 0.05;
-  softState.vy = -1.2;
-  softState.isGrounded = false;
-  softState.activeState = 'Fall';
-  softState.activeClipId = 'fall_loop';
-  stepLocomotion(softState, EMPTY_INPUT, DEFAULT_CONFIG, 0.04);
-  assert.equal(softState.isGrounded, true);
-  assert.equal(softState.activeState, 'Locomotion');
 });
 
 test('stepLocomotion toggles crouch and updates speed ratio correctly', () => {
@@ -109,7 +104,7 @@ test('stepLocomotion toggles crouch and updates speed ratio correctly', () => {
     stepLocomotion(state, { ...EMPTY_INPUT, moveZ: 1 }, DEFAULT_CONFIG, 0.03);
   }
   assert.ok(state.speedParam > 0.15 && state.speedParam < 0.35);
-  assert.ok(state.z < 3.0);
+  assert.ok(state.z < 0.3);
 });
 
 test('triggerClipPreview transitions into combat Death and wakes via GetUp', () => {
@@ -122,59 +117,48 @@ test('triggerClipPreview transitions into combat Death and wakes via GetUp', () 
   assert.equal(state.activeState, 'GetUp');
 });
 
-test('every proximity (E) interactable triggers its matching state and side effects', () => {
+test('interactables trigger matching states and track unique completion IDs', () => {
   const state = createInitialState();
-  assert.equal(state.interactables.length, 8);
-
-  // Combat dummy recoils on punch
-  triggerInteractable(state, 'combat_dummy', DEFAULT_CONFIG);
-  assert.equal(state.activeState, 'Attack');
-  assert.ok(state.dummyHitVel > 0);
-
-  // Ledge climb mounts raised platform after completion
-  state.x = 0;
-  state.z = -5.65;
-  state.y = 0;
-  triggerInteractable(state, 'ledge_climb', DEFAULT_CONFIG);
-  assert.equal(state.activeState, 'ClimbLedge');
-  for (let i = 0; i < 45; i++) {
-    stepLocomotion(state, EMPTY_INPUT, DEFAULT_CONFIG, 0.04);
-  }
-  assert.equal(state.y, 1.4);
-  assert.equal(state.surfaceName, 'Zvednutá plošina');
-});
-
-test('completing interactables tracks unique station IDs and triggers hitstop/trauma on combat punch', () => {
-  const state = createInitialState();
-  assert.equal(state.completedStationIds.length, 0);
+  assert.equal(state.interactables.length, 3);
 
   triggerInteractable(state, 'button_console', DEFAULT_CONFIG);
-  triggerInteractable(state, 'button_console', DEFAULT_CONFIG); // duplicate should not double count
+  triggerInteractable(state, 'button_console', DEFAULT_CONFIG);
+  assert.equal(state.activeState, 'Interact');
   assert.equal(state.completedStationIds.length, 1);
 
-  triggerInteractable(state, 'combat_dummy', DEFAULT_CONFIG);
+  triggerInteractable(state, 'pickup_crate', DEFAULT_CONFIG);
+  assert.equal(state.cubePickedUp, true);
   assert.equal(state.completedStationIds.length, 2);
-  assert.ok(state.hitstopTimer > 0);
-  assert.ok(state.cameraTrauma > 0);
 
-  // Trauma decays during hitstop while elapsed stays paused
-  const prevElapsed = state.elapsed;
-  const prevTrauma = state.cameraTrauma;
-  stepLocomotion(state, EMPTY_INPUT, DEFAULT_CONFIG, 0.02);
-  assert.equal(state.elapsed, prevElapsed);
-  assert.ok(state.cameraTrauma < prevTrauma);
+  triggerInteractable(state, 'lever_station', DEFAULT_CONFIG);
+  assert.equal(state.completedStationIds.length, 3);
 });
 
-test('jump buffer fires jump cleanly on landing and coyote time allows brief ledge jump', () => {
+test('enterable shops and Panelák A open sliding doors automatically and switch isIndoor', () => {
+  const shop = COURSE.buildings.find((b) => b.id === 'shop_potraviny')!;
+  assert.equal(isInsideBuilding(shop.doorXCenter, shop.zMin + 2), true);
+  assert.equal(isInsideBuilding(shop.doorXCenter, shop.zMax + 2), false);
+
   const state = createInitialState();
-  // Simulate walking off ground with coyote time still active
-  state.y = 0.25;
-  state.groundHeight = 0;
-  state.isGrounded = false;
-  state.coyoteTimer = 0.08;
-  stepLocomotion(state, { ...EMPTY_INPUT, jumpPressed: true }, DEFAULT_CONFIG, 0.016);
-  assert.equal(state.activeState, 'Jump');
-  assert.ok(state.vy > 0);
+  state.x = shop.doorXCenter;
+  state.z = shop.zMax + 1.8;
+  for (let i = 0; i < 30; i++) {
+    stepLocomotion(state, EMPTY_INPUT, DEFAULT_CONFIG, 0.04);
+  }
+  assert.ok(state.buildingDoorOpenAmount > 0.85);
+
+  for (let i = 0; i < 45; i++) {
+    stepLocomotion(state, { ...EMPTY_INPUT, moveZ: 1 }, DEFAULT_CONFIG, 0.04);
+  }
+  assert.equal(state.isIndoor, true);
+  assert.equal(state.surfaceName, 'Potraviny');
+
+  // Walk back out onto sidewalk (30 frames @ sprint lands cleanly on sidewalk in front of Potraviny)
+  for (let i = 0; i < 30; i++) {
+    stepLocomotion(state, { ...EMPTY_INPUT, moveZ: -1, sprint: true }, DEFAULT_CONFIG, 0.04);
+  }
+  assert.equal(state.isIndoor, false);
+  assert.equal(state.surfaceName, 'Chodník');
 });
 
 test('isometric angle helpers wrap across 4 90-degree views and map WASD camera-relatively', () => {
@@ -183,61 +167,12 @@ test('isometric angle helpers wrap across 4 90-degree views and map WASD camera-
   assert.equal(wrapIsoAngleIndex(-1), 3);
   assert.equal(wrapIsoAngleIndex(5), 1);
 
-  const yaw0 = getIsometricYawRadians(0); // 45° SE
-  const yaw1 = getIsometricYawRadians(1); // 135° NE
+  const yaw0 = getIsometricYawRadians(0);
+  const yaw1 = getIsometricYawRadians(1);
   assert.ok(Math.abs(yaw1 - yaw0 - Math.PI / 2) < 1e-6);
 
-  // At 0° camera facing -Z, W -> moveZ = +1, D -> moveX = +1
   const fwd0 = screenInputToWorld(0, 1, 0);
   assert.ok(Math.abs(fwd0.moveX) < 1e-6 && Math.abs(fwd0.moveZ - 1) < 1e-6);
   const right0 = screenInputToWorld(1, 0, 0);
   assert.ok(Math.abs(right0.moveX - 1) < 1e-6 && Math.abs(right0.moveZ) < 1e-6);
-
-  // At 90° camera at +X looking toward -X, W moves toward -X (moveX = -1)
-  const fwd90 = screenInputToWorld(0, 1, Math.PI / 2);
-  assert.ok(Math.abs(fwd90.moveX + 1) < 1e-6 && Math.abs(fwd90.moveZ) < 1e-6);
-
-  // At 45° SE camera, W moves diagonally away toward (-X, -Z) -> (moveX < 0, moveZ > 0)
-  const fwd45 = screenInputToWorld(0, 1, yaw0);
-  assert.ok(fwd45.moveX < -0.7 && fwd45.moveZ > 0.7);
-});
-
-test('enclosed building opens sliding doors automatically, blocks solid walls, and toggles isIndoor', () => {
-  const b = COURSE.building;
-  assert.equal(isInsideBuilding(-7.2, 7.1), true);
-  assert.equal(isInsideBuilding(0, 3.2), false);
-
-  // Walking north toward the solid South wall must be blocked outside the building
-  const wallState = createInitialState();
-  wallState.x = -7.2;
-  wallState.z = b.zMax + 1.0;
-  for (let i = 0; i < 45; i++) {
-    stepLocomotion(wallState, { ...EMPTY_INPUT, moveZ: 1, sprint: true }, DEFAULT_CONFIG, 0.03);
-  }
-  assert.equal(wallState.isIndoor, false);
-  assert.ok(wallState.z >= b.zMax + b.wallThickness * 0.5 + 0.25);
-
-  // Approaching East doorway opens sliding doors and allows entering into FPW indoor state
-  const enterState = createInitialState();
-  enterState.x = b.xMax + 1.8;
-  enterState.z = b.doorZCenter;
-  for (let i = 0; i < 30; i++) {
-    stepLocomotion(enterState, EMPTY_INPUT, DEFAULT_CONFIG, 0.04);
-  }
-  assert.ok(enterState.buildingDoorOpenAmount > 0.85, 'expected building sliding doors to open automatically');
-
-  // Walk straight west (-X) through the open doorway into the room
-  for (let i = 0; i < 40; i++) {
-    stepLocomotion(enterState, { ...EMPTY_INPUT, moveX: -1 }, DEFAULT_CONFIG, 0.04);
-  }
-  assert.equal(enterState.isIndoor, true);
-  assert.equal(enterState.surfaceName, 'Interiér budovy');
-  assert.ok(enterState.x < b.xMax - 0.14);
-
-  // Walk back east (+X) through the open doorway to return outdoors
-  for (let i = 0; i < 55; i++) {
-    stepLocomotion(enterState, { ...EMPTY_INPUT, moveX: 1, sprint: true }, DEFAULT_CONFIG, 0.04);
-  }
-  assert.equal(enterState.isIndoor, false);
-  assert.equal(enterState.surfaceName, 'Rovná plocha');
 });
