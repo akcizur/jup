@@ -1260,6 +1260,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
       // Budget-aware camera-motion blur: keep WebGL canvas unfiltered and use a cheap DOM vignette.
       const blurStrength = transResult.blurActive ? transResult.blurIntensity : 0;
       const tierScale = transResult.tier === 'Full' ? 1.0 : transResult.tier === 'HalfRes' ? 0.5 : 0.0;
+      const blurPx = isMobile || isSoftwareGl ? 0 : Math.min(1.4, Math.round(blurStrength * 3.2 * tierScale * 10) / 10);
+      if (blurPx !== lastAppliedBlurPx) {
+        lastAppliedBlurPx = blurPx;
+        renderer.domElement.style.filter = blurPx > 0.05 ? `blur(${blurPx}px)` : '';
+      }
       if (blurOverlayRef.current) {
         const edgeOpacity = transResult.blurActive ? Math.min(0.65, blurStrength * 1.45 * tierScale).toFixed(2) : '0';
         if (edgeOpacity !== lastEdgeOpacity) {
