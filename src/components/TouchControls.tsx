@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   applyRadialDeadzone,
+  createEmptyTouchInput,
   triggerTouchHaptic,
   type TouchInputState,
 } from '../core/inputSystem';
@@ -43,13 +44,27 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
   };
 
   useEffect(() => {
-    if (!visible) {
+    const resetAllTouchInputs = () => {
       resetStick();
-      touchInputRef.current.blockHeld = false;
+      Object.assign(touchInputRef.current, createEmptyTouchInput());
       setBlocking(false);
-    }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) resetAllTouchInputs();
+    };
+
+    window.addEventListener('blur', resetAllTouchInputs);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    if (!visible) resetAllTouchInputs();
+
+    return () => {
+      window.removeEventListener('blur', resetAllTouchInputs);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, buildMode]);
+  }, [visible, buildMode, touchInputRef]);
 
   if (!visible) return null;
 
@@ -156,6 +171,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
           onPointerMove={handleStickMove}
           onPointerUp={handleStickUp}
           onPointerCancel={handleStickUp}
+          onLostPointerCapture={handleStickUp}
           className={`relative flex h-32 w-32 items-center justify-center border-2 bg-black/88 transition-colors ${
             sprinting
               ? 'border-[#e24a38]'
@@ -205,6 +221,7 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
             onPointerDown={handleBlockDown}
             onPointerUp={handleBlockUp}
             onPointerCancel={handleBlockUp}
+            onLostPointerCapture={handleBlockUp}
             aria-label="Kryt"
             className={`flex h-14 w-14 flex-col items-start justify-between p-1.5 font-mono text-left ${
               blocking ? 'keycap-amber' : 'keycap'
