@@ -1,4 +1,3 @@
-import JSZip from 'jszip';
 import { ANIMATION_CLIPS } from './catalog';
 import type { MovementConfig } from './types';
 
@@ -847,6 +846,8 @@ namespace MovementAnimsetClone.Tests
 }
 
 export async function downloadUnityPackageZip(config: MovementConfig): Promise<void> {
+  // Keep the ZIP library out of the initial gameplay bundle; load it only on export.
+  const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
   const packageName = normalizeUnityPackageName(config.packageName);
   const packageVersion = normalizeUnityPackageVersion(config.packageVersion);
