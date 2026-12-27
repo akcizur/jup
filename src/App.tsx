@@ -43,42 +43,123 @@ const CONFIG_KEY = 'maclone_config_v2';
 const CAMERA_SETTINGS_KEY = 'maclone_cam_settings_v1';
 const CHECKLIST_KEY = 'maclone_checklist_v1';
 
+function readFiniteNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function readText(value: unknown, fallback: string, maxLength = 128): string {
+  if (typeof value !== 'string') return fallback;
+  const clean = value.replace(/[\\u0000-\\u001f\\u007f]/g, '').trim().slice(0, maxLength);
+  return clean || fallback;
+}
+
 function loadConfig(): MovementConfig {
   try {
     const raw = localStorage.getItem(CONFIG_KEY);
-    if (!raw) return DEFAULT_CONFIG;
-    return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    if (!raw) return { ...DEFAULT_CONFIG };
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return { ...DEFAULT_CONFIG };
+    const saved = value as Partial<MovementConfig>;
+
+    return {
+      walkSpeed: readFiniteNumber(saved.walkSpeed, DEFAULT_CONFIG.walkSpeed, 0.8, 4.0),
+      runSpeed: readFiniteNumber(saved.runSpeed, DEFAULT_CONFIG.runSpeed, 3.0, 8.5),
+      crouchSpeed: readFiniteNumber(saved.crouchSpeed, DEFAULT_CONFIG.crouchSpeed, 0.5, 2.5),
+      rotationSpeed: readFiniteNumber(saved.rotationSpeed, DEFAULT_CONFIG.rotationSpeed, 4, 24),
+      gravity: readFiniteNumber(saved.gravity, DEFAULT_CONFIG.gravity, -35, -8),
+      jumpHeight: readFiniteNumber(saved.jumpHeight, DEFAULT_CONFIG.jumpHeight, 0.5, 2.6),
+      rayLength: readFiniteNumber(saved.rayLength, DEFAULT_CONFIG.rayLength, 0.05, 1.5),
+      sphereRadius: readFiniteNumber(saved.sphereRadius, DEFAULT_CONFIG.sphereRadius, 0.05, 0.75),
+      interactRange: readFiniteNumber(saved.interactRange, DEFAULT_CONFIG.interactRange, 0.5, 6),
+      applyRootMotion:
+        typeof saved.applyRootMotion === 'boolean' ? saved.applyRootMotion : DEFAULT_CONFIG.applyRootMotion,
+      transitionDuration: readFiniteNumber(
+        saved.transitionDuration,
+        DEFAULT_CONFIG.transitionDuration,
+        0.05,
+        1
+      ),
+      packageName: readText(saved.packageName, DEFAULT_CONFIG.packageName, 100),
+      packageVersion: readText(saved.packageVersion, DEFAULT_CONFIG.packageVersion, 32),
+      displayName: readText(saved.displayName, DEFAULT_CONFIG.displayName, 100),
+      authorName: readText(saved.authorName, DEFAULT_CONFIG.authorName, 100),
+      unityVersion:
+        saved.unityVersion === '2021.3' || saved.unityVersion === '2022.3' || saved.unityVersion === '6000.0'
+          ? saved.unityVersion
+          : DEFAULT_CONFIG.unityVersion,
+    };
   } catch {
-    return DEFAULT_CONFIG;
+    return { ...DEFAULT_CONFIG };
   }
 }
 
 function loadCameraSettings(): StudioCameraSettings {
   try {
     const raw = localStorage.getItem(CAMERA_SETTINGS_KEY);
-    if (!raw) return DEFAULT_CAMERA_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<StudioCameraSettings>;
+    if (!raw) return { ...DEFAULT_CAMERA_SETTINGS, transition: { ...DEFAULT_TRANSITION_CONFIG } };
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { ...DEFAULT_CAMERA_SETTINGS, transition: { ...DEFAULT_TRANSITION_CONFIG } };
+    }
+    const saved = value as Partial<StudioCameraSettings>;
+    const rawTransition = saved.transition;
+    const transition =
+      rawTransition && typeof rawTransition === 'object' && !Array.isArray(rawTransition)
+        ? (rawTransition as Partial<typeof DEFAULT_TRANSITION_CONFIG>)
+        : {};
+    const frameBudgetMs = readFiniteNumber(
+      transition.frameBudgetMs,
+      DEFAULT_TRANSITION_CONFIG.frameBudgetMs,
+      8,
+      60
+    );
+
     return {
-      isoProjection: parsed.isoProjection === 'fake' ? 'fake' : 'true',
-      showGizmos: typeof parsed.showGizmos === 'boolean' ? parsed.showGizmos : DEFAULT_CAMERA_SETTINGS.showGizmos,
+      isoProjection: saved.isoProjection === 'fake' ? 'fake' : 'true',
+      showGizmos:
+        typeof saved.showGizmos === 'boolean' ? saved.showGizmos : DEFAULT_CAMERA_SETTINGS.showGizmos,
       timeScale:
-        typeof parsed.timeScale === 'number' && [0.25, 0.5, 1.0].includes(parsed.timeScale)
-          ? parsed.timeScale
+        typeof saved.timeScale === 'number' && [0.25, 0.5, 1.0].includes(saved.timeScale)
+          ? saved.timeScale
           : DEFAULT_CAMERA_SETTINGS.timeScale,
       transition: {
-        ...DEFAULT_TRANSITION_CONFIG,
-        ...(parsed.transition ?? {}),
+        duration: readFiniteNumber(transition.duration, DEFAULT_TRANSITION_CONFIG.duration, 0.05, 1),
+        blurScale: readFiniteNumber(transition.blurScale, DEFAULT_TRANSITION_CONFIG.blurScale, 1, 30),
+        blurMax: readFiniteNumber(transition.blurMax, DEFAULT_TRANSITION_CONFIG.blurMax, 0, 1),
+        blurResponse: readFiniteNumber(
+          transition.blurResponse,
+          DEFAULT_TRANSITION_CONFIG.blurResponse,
+          1,
+          30
+        ),
+        blurEnabled:
+          typeof transition.blurEnabled === 'boolean'
+            ? transition.blurEnabled
+            : DEFAULT_TRANSITION_CONFIG.blurEnabled,
+        frameBudgetMs,
+        lowEndFrameMs: readFiniteNumber(
+          transition.lowEndFrameMs,
+          DEFAULT_TRANSITION_CONFIG.lowEndFrameMs,
+          frameBudgetMs + 1,
+          120
+        ),
       },
     };
   } catch {
-    return DEFAULT_CAMERA_SETTINGS;
+    return { ...DEFAULT_CAMERA_SETTINGS, transition: { ...DEFAULT_TRANSITION_CONFIG } };
   }
 }
 
 function loadChecklist(): Record<string, boolean> {
   try {
     const raw = localStorage.getItem(CHECKLIST_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return Object.fromEntries(
+      Object.entries(value).filter(([key, checked]) => key.length > 0 && typeof checked === 'boolean')
+    );
   } catch {
     return {};
   }
