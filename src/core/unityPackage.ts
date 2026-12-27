@@ -2,6 +2,34 @@ import JSZip from 'jszip';
 import { ANIMATION_CLIPS } from './catalog';
 import type { MovementConfig } from './types';
 
+const DEFAULT_PACKAGE_NAME = 'com.yourstudio.movementanimsetclone';
+const DEFAULT_PACKAGE_VERSION = '1.0.0';
+
+export function normalizeUnityPackageName(value: string): string {
+  const segments = value
+    .trim()
+    .toLowerCase()
+    .split('.')
+    .map((part) => part.replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, ''));
+
+  if (
+    segments.length < 2 ||
+    segments.some((part) => !/^[a-z0-9][a-z0-9-]*$/.test(part))
+  ) {
+    return DEFAULT_PACKAGE_NAME;
+  }
+
+  const normalized = segments.join('.');
+  return normalized.length <= 214 ? normalized : DEFAULT_PACKAGE_NAME;
+}
+
+export function normalizeUnityPackageVersion(value: string): string {
+  const normalized = value.trim();
+  return /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(normalized)
+    ? normalized
+    : DEFAULT_PACKAGE_VERSION;
+}
+
 export interface PackageFileEntry {
   path: string;
   folder: string;
@@ -16,7 +44,7 @@ function fmtFloat(value: number): string {
   return Number.isInteger(rounded) ? `${rounded}f` : `${rounded}f`;
 }
 
-export function generateUnityPackageFiles(config: MovementConfig): PackageFileEntry[] {
+export function generateUnityPackageFiles(config: MovementConfig): PackageFileEntry[] {\n  const packageName = normalizeUnityPackageName(config.packageName);\n  const packageVersion = normalizeUnityPackageVersion(config.packageVersion);
   const movementController = `using UnityEngine;
 
 namespace MovementAnimsetClone
@@ -399,8 +427,8 @@ namespace MovementAnimsetClone.Editor
 
   const packageJson = JSON.stringify(
     {
-      name: config.packageName,
-      version: config.packageVersion,
+      name: packageName,
+      version: packageVersion,
       displayName: config.displayName,
       description: 'Humanoid locomotion controller s root-motion animacemi bez PlayMakeru.',
       unity: config.unityVersion,
@@ -487,7 +515,7 @@ Soběstačný Unity balíček nahrazující **Movement Animset Pro** v čistém 
 
 ## Instalace
 
-1. Rozbalte tento balíček do složky \`Packages/${config.packageName}/\` (embedded package).
+1. Rozbalte tento balíček do složky \`Packages/${packageName}/\` (embedded package).
 2. V Unity spusťte **Tools → Movement Animset Clone → Setup Humanoid Rigs** pro hromadnou konfiguraci Humanoid avatarů ve složce \`Assets/Animations\`.
 3. Přetáhněte \`MovementController\` na humanoidní postavu a klikněte na **Doplnit komponenty** v Inspectoru.
 4. Napojte \`CameraFollow\` na hlavní kameru a nastavte \`target\`.
@@ -818,7 +846,7 @@ namespace MovementAnimsetClone.Tests
 
 export async function downloadUnityPackageZip(config: MovementConfig): Promise<void> {
   const zip = new JSZip();
-  const rootFolder = zip.folder(config.packageName) ?? zip;
+  const packageName = normalizeUnityPackageName(config.packageName);\n  const packageVersion = normalizeUnityPackageVersion(config.packageVersion);\n  const rootFolder = zip.folder(packageName) ?? zip;
   const files = generateUnityPackageFiles(config);
 
   for (const file of files) {
@@ -833,7 +861,7 @@ export async function downloadUnityPackageZip(config: MovementConfig): Promise<v
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${config.packageName}-${config.packageVersion}.zip`;
+  link.download = `${packageName}-${packageVersion}.zip`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
