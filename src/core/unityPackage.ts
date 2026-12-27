@@ -728,8 +728,11 @@ namespace MovementAnimsetClone
 
         private void Awake()
         {
-            if (volume == null || !volume.profile.TryGet(out _mb))
-                Debug.LogError("[UrpMotionBlurAdapter] Chybí Volume/MotionBlur override.");
+            if (volume == null || volume.profile == null || !volume.profile.TryGet(out _mb))
+            {
+                Debug.LogError("[UrpMotionBlurAdapter] Chybí Volume profil nebo MotionBlur override.");
+                enabled = false;
+            }
         }
 
         public void SetEnabled(bool on) { _enabled = on; Apply(); }
@@ -834,5 +837,5 @@ export async function downloadUnityPackageZip(config: MovementConfig): Promise<v
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
