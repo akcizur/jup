@@ -1,8 +1,6 @@
 {
-  "name": "Remix Remix Remix Movement Animset Clone",
-  "description": "Interaktivní 3D sandbox a generátor Unity balíčku pro humanoidní root-motion lokomoci v čistém C# bez závislosti na PlayMakeru. improce implemented free assets\n",
+  "name": "JUP — Movement Studio",
+  "description": "Procedurální 3D sandbox pro humanoidní lokomoci, animace, izometrickou kameru a generování Unity balíčku.",
   "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "majorCapabilities": []
 }
