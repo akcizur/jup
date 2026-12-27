@@ -44,7 +44,9 @@ function fmtFloat(value: number): string {
   return Number.isInteger(rounded) ? `${rounded}f` : `${rounded}f`;
 }
 
-export function generateUnityPackageFiles(config: MovementConfig): PackageFileEntry[] {\n  const packageName = normalizeUnityPackageName(config.packageName);\n  const packageVersion = normalizeUnityPackageVersion(config.packageVersion);
+export function generateUnityPackageFiles(config: MovementConfig): PackageFileEntry[] {
+  const packageName = normalizeUnityPackageName(config.packageName);
+  const packageVersion = normalizeUnityPackageVersion(config.packageVersion);
   const movementController = `using UnityEngine;
 
 namespace MovementAnimsetClone
@@ -504,7 +506,7 @@ ${ANIMATION_CLIPS.filter((c) => c.blendNode)
 
   const readme = `# ${config.displayName}
 
-Verze: ${config.packageVersion}  
+Verze: ${packageVersion}  
 Balíček: \`${config.packageName}\`  
 Podporovaná Unity verze: ${config.unityVersion}+  
 Autor: ${config.authorName}
@@ -846,7 +848,9 @@ namespace MovementAnimsetClone.Tests
 
 export async function downloadUnityPackageZip(config: MovementConfig): Promise<void> {
   const zip = new JSZip();
-  const packageName = normalizeUnityPackageName(config.packageName);\n  const packageVersion = normalizeUnityPackageVersion(config.packageVersion);\n  const rootFolder = zip.folder(packageName) ?? zip;
+  const packageName = normalizeUnityPackageName(config.packageName);
+  const packageVersion = normalizeUnityPackageVersion(config.packageVersion);
+  const rootFolder = zip.folder(packageName) ?? zip;
   const files = generateUnityPackageFiles(config);
 
   for (const file of files) {
