@@ -385,10 +385,13 @@ export default function App() {
     setDownloading(true);
     try {
       await downloadUnityPackageZip(configRef.current);
+    } catch (error) {
+      console.error('[JUP] Unity package export failed.', error);
+      showDeviceToast('EXPORT ERROR · Zkus to znovu');
     } finally {
       setDownloading(false);
     }
-  }, []);
+  }, [showDeviceToast]);
 
   const handlePlayIn3D = useCallback((clipId: string) => {
     proceduralAudio.unlock();
