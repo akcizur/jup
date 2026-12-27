@@ -25,7 +25,7 @@ export function normalizeUnityPackageName(value: string): string {
 
 export function normalizeUnityPackageVersion(value: string): string {
   const normalized = value.trim();
-  return /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$/.test(normalized)
+  return /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(normalized)
     ? normalized
     : DEFAULT_PACKAGE_VERSION;
 }
