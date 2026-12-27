@@ -21,6 +21,10 @@ test('generateUnityPackageFiles creates all expected runtime, editor, and metada
   assert.ok(paths.includes('Runtime/Scripts/CameraTransitionController.cs'));
   assert.ok(paths.includes('Runtime/Scripts/UrpMotionBlurAdapter.cs'));
   assert.ok(paths.includes('Tests/Editor/CameraTransitionTests.cs'));
+
+  const adapter = files.find((f) => f.name === 'UrpMotionBlurAdapter.cs');
+  assert.ok(adapter?.content.includes('volume.profile == null'));
+  assert.ok(adapter?.content.includes('enabled = false;'));
 });
 
 test('generateUnityPackageFiles injects custom config values into C# and package.json', () => {
