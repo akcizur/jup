@@ -1538,7 +1538,9 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         particles.update(rawDt);
         syncVisuals(rawDt, rawDt);
       } else if (mode === 'paused') {
-        syncVisuals(0.016, rawDt);
+        // Keep rendering the frozen scene, but do not advance pose/world animation.
+        // Camera damping still receives rawDt so UI camera transitions remain responsive.
+        syncVisuals(0, rawDt);
       } else {
         const allowInput = mode === 'playing' && studioDrawerRef.current === 'none';
         const gp = gamepadPollerRef.current.pollBrowser();
