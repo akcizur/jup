@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateUnityPackageFiles } from './unityPackage';
+import { generateUnityPackageFiles, normalizeUnityPackageName, normalizeUnityPackageVersion } from './unityPackage';
 import { DEFAULT_CONFIG } from './types';
 
 test('generateUnityPackageFiles creates all expected runtime, editor, and metadata files', () => {
@@ -46,4 +46,29 @@ test('generateUnityPackageFiles injects custom config values into C# and package
   const pkg = JSON.parse(files.find((f) => f.name === 'package.json')!.content);
   assert.equal(pkg.name, 'com.acme.locomotion');
   assert.equal(pkg.author.name, 'Acme Games');
+});
+
+test('Unity package metadata uses safe UPM package ids and semantic versions', () => {
+  assert.equal(normalizeUnityPackageName('COM.Acme.Locomotion'), 'com.acme.locomotion');
+  assert.equal(normalizeUnityPackageName('com.acme movement'), 'com.acme-movement');
+  assert.equal(normalizeUnityPackageName('../bad/package'), 'com.yourstudio.movementanimsetclone');
+  assert.equal(normalizeUnityPackageName('single'), 'com.yourstudio.movementanimsetclone');
+
+  assert.equal(normalizeUnityPackageVersion('1.2.3'), '1.2.3');
+  assert.equal(normalizeUnityPackageVersion('2.0.0-beta.1'), '2.0.0-beta.1');
+  assert.equal(normalizeUnityPackageVersion('latest'), '1.0.0');
+
+  const files = generateUnityPackageFiles({
+    ...DEFAULT_CONFIG,
+    packageName: '../bad/package',
+    packageVersion: 'latest',
+  });
+  const manifest = JSON.parse(files.find((f) => f.name === 'package.json')!.content);
+  assert.equal(manifest.name, 'com.yourstudio.movementanimsetclone');
+  assert.equal(manifest.version, '1.0.0');
+  assert.ok(
+    files.find((f) => f.name === 'README.md')?.content.includes(
+      'Packages/com.yourstudio.movementanimsetclone/'
+    )
+  );
 });
