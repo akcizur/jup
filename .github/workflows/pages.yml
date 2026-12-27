@@ -32,11 +32,18 @@ jobs:
       - name: Typecheck
         run: bun run lint
 
-      - name: Run core tests
+      - name: Run unit and rendering tests
         run: bun run test
 
       - name: Build static site
         run: bun run build
+
+      - name: Verify GitHub Pages output
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          grep -q 'src="./assets/' dist/index.html
+          grep -q 'href="./assets/' dist/index.html
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
