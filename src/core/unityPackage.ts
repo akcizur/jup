@@ -507,7 +507,7 @@ ${ANIMATION_CLIPS.filter((c) => c.blendNode)
   const readme = `# ${config.displayName}
 
 Verze: ${packageVersion}  
-Balíček: \`${config.packageName}\`  
+Balíček: \`${packageName}\`  
 Podporovaná Unity verze: ${config.unityVersion}+  
 Autor: ${config.authorName}
 
