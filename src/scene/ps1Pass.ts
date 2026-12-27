@@ -139,17 +139,26 @@ export interface Ps1PostPass {
  * then applies Bayer 4x4 dithering, color quantization, cool/warm shadow gradients,
  * warm tungsten bounce bleed, chromatic fringe, scanlines, and subtle tape damage.
  */
-export function createPs1PostPass(width: number, height: number): Ps1PostPass {
-  const computeTargetSize = (w: number, h: number) => {
-    const safeW = Math.max(1, w);
-    const safeH = Math.max(1, h);
-    // Clean no-AA low-poly resolution: sharp enough to read easily while preserving crisp pixel edges
-    const targetH = Math.max(420, Math.min(720, Math.round(safeH * 0.82)));
-    const targetW = Math.max(560, Math.round(targetH * (safeW / safeH)));
-    return { targetW, targetH };
-  };
+export interface Ps1TargetSize {
+  targetW: number;
+  targetH: number;
+}
 
-  let { targetW, targetH } = computeTargetSize(width, height);
+/**
+ * Computes a bounded pixel-art render target without changing the viewport aspect ratio.
+ * In particular, portrait mobile screens must not be forced to a landscape minimum width.
+ */
+export function computePs1TargetSize(width: number, height: number): Ps1TargetSize {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
+  // Keep the original crisp 420–720px vertical resolution, but derive width only from aspect.
+  const targetH = Math.max(420, Math.min(720, Math.round(safeH * 0.82)));
+  const targetW = Math.max(1, Math.round(targetH * (safeW / safeH)));
+  return { targetW, targetH };
+}
+
+export function createPs1PostPass(width: number, height: number): Ps1PostPass {
+  let { targetW, targetH } = computePs1TargetSize(width, height);
 
   const renderTarget = new THREE.WebGLRenderTarget(targetW, targetH, {
     minFilter: THREE.NearestFilter,
@@ -197,7 +206,7 @@ export function createPs1PostPass(width: number, height: number): Ps1PostPass {
       renderer.render(quadScene, quadCamera);
     },
     resize(w, h) {
-      const next = computeTargetSize(w, h);
+      const next = computePs1TargetSize(w, h);
       if (next.targetW === targetW && next.targetH === targetH) return;
       targetW = next.targetW;
       targetH = next.targetH;
